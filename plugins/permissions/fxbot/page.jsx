@@ -1,4 +1,4 @@
-// Permissions in the app: the card above a bot's message box, a shield in the box for its mode, Waiting on you in the
+// Permissions in the app: the card above a bot's message box, or a result's card another plugin holds, a shield in the box for its mode, Waiting on you in the
 // sidebar, a section in each bot's settings, and the reviewer in this plugin's tab. Built into page.js; see the README.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, client, go, ui, useBots } from "@fxbot/app";
@@ -70,7 +70,60 @@ function Action({ input }) {
   );
 }
 
-function Card({ ask, name }) {
+// A card for what a call brought back, which another plugin, such as Guard, holds until the owner lets the bot read it.
+function ResultCard({ ask, name }) {
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  const send = (body) => {
+    setError("");
+    setSent(true);
+    answer(ask, body).catch((e) => (setError(e.message), setSent(false)));
+  };
+  const expired = ask.state === "expired";
+  const title = ask.quote ? `Guard found instructions in what ${ask.tool} brought back` : `Guard couldn't check what ${ask.tool} brought back`;
+  return (
+    <section className="grid gap-2 rounded-lg border bg-background p-3 text-sm" aria-label={title}>
+      <p className="font-medium" style={{ overflowWrap: "anywhere" }}>
+        {title}
+      </p>
+      {ask.quote && (
+        <pre className="rounded-md bg-muted px-2 py-1.5 text-xs whitespace-pre-wrap" style={{ overflowWrap: "anywhere", margin: 0 }}>
+          {ask.quote}
+        </pre>
+      )}
+      {ask.reason && <p>{ask.reason}</p>}
+      {expired ? (
+        <p className="text-muted-foreground">Expired. {name} went on without it.</p>
+      ) : (
+        <p className="text-muted-foreground">
+          {name} waits until you choose.
+          {ask.background && ask.expiresAt && ` It expires in ${left(ask.expiresAt)} ${left(ask.expiresAt) === 1 ? "minute" : "minutes"}.`}
+        </p>
+      )}
+      {error && <p className="text-destructive">{error}</p>}
+      {expired ? (
+        <div className="flex flex-wrap gap-2">
+          <ui.Button type="button" size="sm" variant="ghost" disabled={sent} onClick={() => send({ answer: "dismiss" })}>
+            Dismiss
+          </ui.Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <ui.Button type="button" size="sm" disabled={sent} onClick={() => send({ answer: "once" })}>
+            Let it read
+          </ui.Button>
+          <ui.Button type="button" size="sm" variant="outline" disabled={sent} onClick={() => send({ answer: "deny" })}>
+            Withhold
+          </ui.Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const Card = ({ ask, name }) => (ask.kind === "result" ? <ResultCard ask={ask} name={name} /> : <CallCard ask={ask} name={name} />);
+
+function CallCard({ ask, name }) {
   const [denying, setDenying] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");

@@ -57,17 +57,22 @@ Since 0.2.0, permissions offers its cards to other plugins, such as a chat app's
 ```ts
 type Ask = {
   id: number; bot: string; session: string; turn: string; tool: string;
+  kind: "call" | "result";  // since 0.2.2: a call's card, or a result's, which another plugin holds
   action: string;  // what the card shows: the command, or the call's input
   always: string;  // the words of Always: "Always allow this", or "Always allow computer_shell"
-  reason: string; background: boolean;
+  reason: string; quote: string; background: boolean;
   state: "open" | "allowed" | "denied" | "expired" | "closed";
 };
 asks(bot?: string): Promise<Ask[]>;  // the open cards, for one bot or all
 answer(id: number, answer: "once" | "always" | "deny"): Promise<string | null>;  // null when it took, or why not
 on(listener: (ask: Ask) => void): () => void;  // each card as it opens and as it ends
+// Since 0.2.2: a card for a call, or with `result`, for what a call brought back, which waits for the owner's answer.
+hold(call: { bot: string; session: string; messageId: string; callId: string; tool: string; input: unknown }, reason: string, result?: { quote: string }): Promise<{ block: string } | void>;
 ```
 
 `answer` does exactly what the card's button in the app does, and the app's buttons tell `on` too. Read `fx.need("permissions")` at each use, and listen again when it's a new object, since a reload of permissions forgets its listeners.
+
+`hold` is for a plugin that checks calls, such as [Guard](../guard/README.md). It shows the same card as permissions' own, in the app and in chat apps, on any mode, `yolo` too, and answers `{ block }` for **Deny**, or for a card that closed unanswered, or nothing for yes. A call both ask about gets one card, and one answer frees both. With `result`, the card asks whether the bot may read what the call brought back: it shows the quote, and has **Let it read** and **Withhold**, with no **Always allow**, since a result is never the same twice. A background turn's result card expires as a call's does, and withholds.
 
 ## Moving a bot
 
@@ -79,7 +84,7 @@ In the plugin's own schema, `plugin_permissions`, from its migrations in `fxbot/
 - `modes`: each bot's mode, when it has its own
 - `rules`: what **Always allow** saved, each rule once, by its action's md5, since a long action doesn't fit an index
 - `reviewer`: the provider and model that review, when one is picked
-- `asks`: each card, kept 30 days
+- `asks`: each card, kept 30 days, with its `kind`, a call's or a result's, and the quote a result's card shows
 
 Removing the plugin drops the schema.
 

@@ -73,7 +73,91 @@ function Action({ input }) {
 		})]
 	});
 }
-function Card({ ask, name }) {
+function ResultCard({ ask, name }) {
+	const [error, setError] = (0, react.useState)("");
+	const [sent, setSent] = (0, react.useState)(false);
+	const send = (body) => {
+		setError("");
+		setSent(true);
+		answer(ask, body).catch((e) => (setError(e.message), setSent(false)));
+	};
+	const expired = ask.state === "expired";
+	const title = ask.quote ? `Guard found instructions in what ${ask.tool} brought back` : `Guard couldn't check what ${ask.tool} brought back`;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		className: "grid gap-2 rounded-lg border bg-background p-3 text-sm",
+		"aria-label": title,
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				className: "font-medium",
+				style: { overflowWrap: "anywhere" },
+				children: title
+			}),
+			ask.quote && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				className: "rounded-md bg-muted px-2 py-1.5 text-xs whitespace-pre-wrap",
+				style: {
+					overflowWrap: "anywhere",
+					margin: 0
+				},
+				children: ask.quote
+			}),
+			ask.reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: ask.reason }),
+			expired ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
+				className: "text-muted-foreground",
+				children: [
+					"Expired. ",
+					name,
+					" went on without it."
+				]
+			}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
+				className: "text-muted-foreground",
+				children: [
+					name,
+					" waits until you choose.",
+					ask.background && ask.expiresAt && ` It expires in ${left(ask.expiresAt)} ${left(ask.expiresAt) === 1 ? "minute" : "minutes"}.`
+				]
+			}),
+			error && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				className: "text-destructive",
+				children: error
+			}),
+			expired ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				className: "flex flex-wrap gap-2",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.Button, {
+					type: "button",
+					size: "sm",
+					variant: "ghost",
+					disabled: sent,
+					onClick: () => send({ answer: "dismiss" }),
+					children: "Dismiss"
+				})
+			}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap gap-2",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.Button, {
+					type: "button",
+					size: "sm",
+					disabled: sent,
+					onClick: () => send({ answer: "once" }),
+					children: "Let it read"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.Button, {
+					type: "button",
+					size: "sm",
+					variant: "outline",
+					disabled: sent,
+					onClick: () => send({ answer: "deny" }),
+					children: "Withhold"
+				})]
+			})
+		]
+	});
+}
+const Card = ({ ask, name }) => ask.kind === "result" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ResultCard, {
+	ask,
+	name
+}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CallCard, {
+	ask,
+	name
+});
+function CallCard({ ask, name }) {
 	const [denying, setDenying] = (0, react.useState)(false);
 	const [note, setNote] = (0, react.useState)("");
 	const [error, setError] = (0, react.useState)("");
