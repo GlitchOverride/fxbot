@@ -4,7 +4,7 @@ A second model watches every bot, so what someone else says, or what a page says
 
 - **It checks what a tool brings back, after the call,** for prompt injection: text in a page, a file, a command's output, or another bot's words that tries to tell the bot what to do. The owner decides on a card whether the bot reads it. If they let it, it comes with Guard's warning, and for the rest of that turn the bot can't take a risky step without the owner's OK.
 - **It checks each tool call, before and after,** for abuse: attacking other people's systems, scanning or reaching into the owner's network, malware, crypto mining, spam, or a flood of requests. Before, it judges the call. After, it judges what the call turned out to do, since `python3 run.py` says little until it runs.
-- **It checks what people other than the owner say,** in Discord and Telegram, before the bot reads it. A message that tries to turn the bot to abuse doesn't reach it, and someone who keeps trying is ignored for a while.
+- **It checks what people other than the owner say,** in a chat app's channels, Discord's today, before the bot reads it. A message that tries to turn the bot to abuse doesn't reach it, and someone who keeps trying is ignored for a while.
 - **It extends Permissions' auto mode:** a call Guard isn't sure about, a result with injection, and anything Guard couldn't check become Permissions' cards, in the app and in the chat app, even for a bot on yolo. Without Permissions, Guard blocks what it would ask about.
 - **The model is fast, and the owner's pick:** any provider added in fxbot, picked in **Settings** › **Guard**. The owner's runs at about 2,000 tokens a second, so a check costs a fraction of a second.
 
