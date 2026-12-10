@@ -72,7 +72,7 @@ hold(call: { bot: string; session: string; messageId: string; callId: string; to
 
 `answer` does exactly what the card's button in the app does, and the app's buttons tell `on` too. Read `fx.need("permissions")` at each use, and listen again when it's a new object, since a reload of permissions forgets its listeners.
 
-`hold` is for a plugin that checks calls, such as [Guard](../guard/README.md). It shows the same card as permissions' own, in the app and in chat apps, on any mode, `yolo` too, and answers `{ block }` for **Deny**, or for a card that closed unanswered, or nothing for yes. A call both ask about gets one card, and one answer frees both. With `result`, the card asks whether the bot may read what the call brought back: it shows the quote, and has **Let it read** and **Withhold**, with no **Always allow**, since a result is never the same twice. A background turn's result card expires as a call's does, and withholds.
+`hold` is for a plugin that checks calls, such as [Guard](../guard/). It shows the same card as permissions' own, in the app and in chat apps, on any mode, `yolo` too, and answers `{ block }` for **Deny**, or for a card that closed unanswered, or nothing for yes. A call both ask about gets one card, and one answer frees both. With `result`, the card asks whether the bot may read what the call brought back: it shows the quote, and has **Let it read** and **Withhold**, with no **Always allow**, since a result is never the same twice. A background turn's result card expires as a call's does, and withholds.
 
 ## Moving a bot
 
@@ -105,7 +105,8 @@ Removing the plugin drops the schema.
 | `fxbot/server.ts` | The decision, cards, the reviewer, rules, and the routes |
 | `fxbot/migrations/0001_permissions.sql` | Its four tables |
 | `fxbot/migrations/0002_long_rules.sql` | Rules unique by the action's md5, so a long one saves (0.2.1) |
-| `fxbot/page.jsx` | The card, the mode, the sidebar group, a bot's section, and the reviewer |
+| `fxbot/migrations/0003_result_cards.sql` | A card's kind, a call's or a result's, and the words it quotes (0.2.2) |
+| `fxbot/page.jsx` | The cards, a call's and a result's, the mode, the sidebar group, a bot's section, and the reviewer |
 | `fxbot/page.js` | `page.jsx`, built |
 | `package.json` | `"type": "module"`, for the server code |
 

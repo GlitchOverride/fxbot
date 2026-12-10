@@ -2,7 +2,7 @@
 
 A plugin for [fxbot](https://fxbot.sh): a fast model checks what people other than you say to your bots in chat apps, each risky tool call before it runs, and each tool result before a bot reads it, for text that tries to give the bot instructions. Under the model, limits in code hold whatever it decides.
 
-Add it from **Plugins**, where fxbot's list has it. It runs inside fxbot: read its code there before you add it. It needs fxbot 0.16.0 or newer. With [permissions](../permissions/README.md) 0.2.2 or newer added, what Guard asks you about shows on permissions' cards, in the app and in chat apps. With [gateways](../gateways/README.md) 0.1.2 or newer, messages from others in Discord and Telegram are checked. See [Guard your bots](https://fxbot.sh/docs/how-to/guard-your-bots/).
+Add it from **Plugins**, where fxbot's list has it. It runs inside fxbot: read its code there before you add it. It needs fxbot 0.16.0 or newer. With [permissions](../permissions/) 0.2.2 or newer added, what Guard asks you about shows on permissions' cards, in the app and in chat apps. With [gateways](../gateways/) 0.1.2 or newer, messages from others in Discord and Telegram are checked. See [Guard your bots](https://fxbot.sh/docs/how-to/guard-your-bots/).
 
 This is a seatbelt, not a wall. A model misses things, and text can be written to fool one, which is why the limits in code don't depend on it.
 

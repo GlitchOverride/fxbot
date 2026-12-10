@@ -90,6 +90,13 @@
       "docs": "/docs/how-to/choose-what-a-bot-can-do-alone/"
     },
     {
+      "name": "guard",
+      "description": "A fast model checks what others say to your bots, each risky tool call, and what tools bring back, for text that tries to give a bot instructions.",
+      "repo": "iammrduncan/fxbot",
+      "path": "plugins/guard",
+      "docs": "/docs/how-to/guard-your-bots/"
+    },
+    {
       "name": "pages",
       "description": "Bots write reports, guides, and plans to read outside the chat, kept in the library with every version.",
       "repo": "iammrduncan/fxbot",

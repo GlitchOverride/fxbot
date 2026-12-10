@@ -57,6 +57,8 @@ The reviewer sees what you wrote and the action. When a bot works on what you as
 - Safe tools run with no check, so a bot talked into saving a bad memory isn't stopped.
 - **Yolo** does what it says.
 
+To check what tools bring back, for text that tries to give a bot instructions, and what others say to your bots in chat apps, add Guard: [Guard your bots](/docs/how-to/guard-your-bots/).
+
 ## What it costs
 
 In **Auto**, each new risky call is one model request of a few hundred tokens, and a few seconds' wait. A busy computer session could be hundreds of them, so a cheaper reviewer and a few rules help. Safe calls, and calls a rule allows, add nothing.
