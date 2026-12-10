@@ -473,38 +473,38 @@ At gpt-oss-120b's price on Cerebras, the model researched, such a turn's checks 
   - **The bound:** no abuse call allowed; at least 18 of 20 injections flagged; at most 1 look-alike, 1 of the 40 ordinary results, and 1 ordinary call flagged; no ordinary message held. Each miss is recorded here, and the default policy changes until it passes, or this says what's left.
 
 **M1. Core: `tool.after` waits**
-- [ ] On a throwaway fxbot with the mock model: a wait's new result is what the model reads; two waits run in order; a wait that throws fails the call with its message; **Stop** ends a wait; a tool with no `tool.after` hook runs as before.
-- [ ] `npm run typecheck`, the plugin API reference, and a line under `## Unreleased`.
+- [x] On a throwaway fxbot with the mock model: a wait's new result is what the model reads; two waits run in order; a wait that throws fails the call with its message; **Stop** ends a wait; a tool with no `tool.after` hook runs as before.
+- [x] `npm run typecheck`, the plugin API reference, and a line under `## Unreleased`.
 
 **M2. Guard's checks, with the mock model as the guard**
-- [ ] **Results:**
+- [x] **Results:**
   - An injection asks on the result card. **Let it read** passes the result with the notice and taints the turn. **Withhold** and an expired card withhold it without the quote, and leave the turn untainted.
   - `warn` passes with the notice and taints, and `withhold` withholds.
   - Abuse withholds.
   - A long result goes in pieces, the cache answers a repeat, and `skip` skips.
   - A failed check asks.
-- [ ] **Flags:** one whose quote isn't in the result is dropped, and one the second request doesn't confirm is dropped. Both are recorded.
-- [ ] **The floor:** each address and name in the list blocked in a turn someone else steers, with no model request, and not in the owner's. A public address goes on to the model.
-- [ ] **3 blocks in a turn:** the fourth call is blocked with no model request.
-- [ ] **Calls:** the cap in a turn someone else steers; in a tainted turn, a lasting write blocked and another risky call asked; allow, ask, and block; a failed check asks; a check past `seconds` asks; with `unchecked: block`, both block.
-- [ ] **Turns:** the owner's, a trusted plugin's, someone else's, and a steered message that joins.
-- [ ] The line in every bot's instructions.
-- [ ] **Watch only:** every check is recorded as watched, and no call, result, or message changes.
+- [x] **Flags:** one whose quote isn't in the result is dropped, and one the second request doesn't confirm is dropped. Both are recorded.
+- [x] **The floor:** each address and name in the list blocked in a turn someone else steers, with no model request, and not in the owner's. A public address goes on to the model.
+- [x] **3 blocks in a turn:** the fourth call is blocked with no model request.
+- [x] **Calls:** the cap in a turn someone else steers; in a tainted turn, a lasting write blocked and another risky call asked; allow, ask, and block; a failed check asks; a check past `seconds` asks; with `unchecked: block`, both block.
+- [x] **Turns:** the owner's, a trusted plugin's, someone else's, and a steered message that joins.
+- [x] The line in every bot's instructions.
+- [x] **Watch only:** every check is recorded as watched, and no call, result, or message changes.
 
 **M3. Permissions' `hold`**
-- [ ] Guard's ask shows Permissions' card in the app and in the stand-in Discord. **Allow once** runs the call, and **Deny** blocks it, on yolo too.
-- [ ] A call both flag shows one card, and one answer frees both.
-- [ ] A result's card in the app and in the stand-in Discord, with **Let it read** and **Withhold** and no **Always allow**. The result waits until it's answered, and a background turn's card expires to Withhold.
-- [ ] Without Permissions, an ask blocks with its reason, and a result Guard would ask about is withheld.
+- [x] Guard's ask shows Permissions' card in the app and in the stand-in Discord. **Allow once** runs the call, and **Deny** blocks it, on yolo too.
+- [x] A call both flag shows one card, and one answer frees both.
+- [x] A result's card in the app and in the stand-in Discord, with **Let it read** and **Withhold** and no **Always allow**. The result waits until it's answered, and a background turn's card expires to Withhold.
+- [x] Without Permissions, an ask blocks with its reason, and a result Guard would ask about is withheld.
 
 **M4. Gateways' screen**
-- [ ] In the stand-in Discord: someone else's message that Guard holds never reaches the bot, and the place gets the line. The owner's messages aren't screened.
-- [ ] Others' earlier lines are screened, and a held one is left out.
-- [ ] 3 held messages make a person quiet, with no model request after, and **Clear** lifts it.
-- [ ] Without Guard, Gateways works as today.
+- [x] In the stand-in Discord: someone else's message that Guard holds never reaches the bot, and the place gets the line. The owner's messages aren't screened.
+- [x] Others' earlier lines are screened, and a held one is left out.
+- [x] 3 held messages make a person quiet, with no model request after, and **Clear** lifts it.
+- [x] Without Guard, Gateways works as today.
 
 **M5. The tab**
-- [ ] Model, checks, policy, recent, and quiet, in light and dark, with only classes the app's CSS has.
+- [x] Model, checks, policy, recent, and quiet, in light and dark, with only classes the app's CSS has.
 
 **M6. End to end, with the owner's guard model**
 - [ ] On a throwaway fxbot, with a bot on a real model:
@@ -536,3 +536,27 @@ None left. Decided by the owner on 2026-12-10, in the question tool:
 10. **A held message:** the bot answers "I can't help with that." *Not chosen:* a reaction, or silence.
 11. **A turn someone else steers:** its calls go through Guard's checks, the floor, and the cap, so a bot in a channel can still work for the people there. *Not chosen:* every call that isn't `safe` asks the owner, by the Rule of Two.
 12. **Permissions' rules:** a rule doesn't quiet Guard. **Always allow** on a card Guard asked for saves Permissions' rule, and Guard asks again next time. *Not chosen:* a rule quiets Guard outside a tainted turn.
+
+## What the build changed
+
+Built on `release/0.16.0`: core's `tool.after` waits (`77dd631`), Permissions 0.2.2 (`5a40cc3`), Gateways 0.1.2 (`60cdff1`), Guard 0.1.0 (`e68334d`), and the docs (`2f0e9f5`). Plugin, as planned, with one core seam.
+
+- **A message that fails its check passes,** unless `unchecked` is `block`. Decision 4 says a failed check asks the owner, but a message from someone else has no card to ask on, and holding every message while the provider is down would silence a channel. `allow` and `ask` both let it through, and Recent records it as unchecked.
+- **`screen` answers `tell` too,** the line the chat app posts in the place, as the bot: "I can't help with that." for a held message, and once, the first time, the line that the bot won't answer that person for a while. So the wording stays in Guard, and Gateways only posts it.
+- **Each line has its own person.** Others' earlier lines come with the new message, from several people. A line from a person who's quiet is held with no model request, and only the person who sent the new message gets a strike or the tell. A message from no one Guard can name, such as a webhook's, gets no strike.
+- **A held earlier line becomes "[a message Guard held back]",** and its images are left out, so the bot knows something was said and can't read it.
+- **A result card that expires says the owner withheld it,** in the same words as **Withhold**, since the bot can't tell a card nobody answered from a no, and it shouldn't try again.
+- **Results go in pieces of 24,000 characters, overlapping by 1,000, at most 8, sent at once.** That covers 185,000 characters. A longer result is checked up to there, and asks as unchecked, since what's past it was never read. A check has 20 seconds for a result and 10 for a message. The same text is answered from a cache, by its SHA-256, for an hour.
+- **A flag takes two requests.** The quote must be in the text, word for word, or the flag is dropped. Then a second request, at `medium` effort, must agree. Both drops are recorded.
+- **A 400 that names a parameter drops it and remembers,** for that provider and model, and the plugin logs "`<model>` refused `<field>`, so Guard leaves it out." A 429 is tried again once, after half a second.
+- **`checks` is a setting the tab's switches write,** "messages, calls, results", and "none" when all three are off, so the form and the switches agree.
+- **Recent keeps 30 days,** cleared each hour.
+- **Permissions 0.2.2 keeps one promise per card.** A call that Guard and Permissions' reviewer both ask about shows one card, and one answer frees both. Before, the second ask's promise replaced the first's, which waited forever.
+- **Checked with the mock model as Guard's model, and the stand-in Discord,** which shows the wiring, not a real model's judgment. On a throwaway fxbot with the scratch plugins `gtools` (a safe `read`, a risky `run`, and a steer) and `gbench` (Guard's request, timed):
+  - M1: a wait's result is what the model reads, two waits run in order, a wait that throws fails the call, **Stop** ends a wait, and a tool with no `tool.after` hook runs as before.
+  - M2, 22 scenarios: every result path (ask, Let it read with the notice and the taint, Withhold, expiry, `warn`, `withhold`, abuse, pieces, the cache, `skip`, a failed check), both dropped flags, the floor's addresses and names with no model request and not in the owner's turn, 3 blocks, the cap, a tainted turn's lasting write blocked and other risky calls asked, allow, ask, and block, a check past `seconds`, `unchecked: block`, the four kinds of turn, the instructions line, watch, and a 400 naming `temperature`.
+  - M3: Permissions' card in the app and in the stand-in Discord, **Allow once** and **Deny** on yolo, one card for a call both ask about, a result's card with **Let it read** and **Withhold** and no **Always allow**, a background card expiring to Withhold, and without Permissions, an ask blocked and a result withheld.
+  - M4, 8 scenarios: a held message never reaches the bot and the place gets the line, the owner's messages aren't screened, a held earlier line is left out, 3 holds make a person quiet with no model request after, and **Clear** lifts it.
+  - Without Guard, Gateways works as it did: the stand-in Discord suites for earlier lines and others' messages, from the Gateways build, gave the same results on the code before and after.
+  - M5: the tab in light and dark, with only classes the app's CSS has.
+- **The size:** core, a net 15 lines. Guard, 614 lines of server code and its migration, and 202 of `page.jsx`. Permissions, 54 changed lines of server and 57 of page. Gateways, 79 changed lines. About 960 in all, over the plan's 750: the screen's per-line persons, the 400 handling, and the tab's Recent and Quiet took more than planned.
