@@ -8,9 +8,14 @@ import type { Button, Earlier, Gateway, Got } from "./gateway.ts";
 // (docs/_completed/phases/gateways.md).
 
 type Line = { type: string; messageId?: string; id?: string; from?: string; via?: string; delta?: string; stopReason?: string; error?: { message: string }; cursor?: number; epoch?: number; sessionId?: string; name?: string; input?: unknown; inputPreview?: string; isError?: boolean };
-type Ask = { id: number; bot: string; turn: string; tool: string; action: string; always: string; reason: string; state: string };
+type Ask = { id: number; kind?: "call" | "result"; bot: string; turn: string; tool: string; action: string; always: string; reason: string; quote?: string; state: string };
 type Permissions = { asks(bot?: string): Promise<Ask[]>; answer(id: number, answer: string): Promise<string | null>; on(listener: (ask: Ask) => void): () => void };
 type Pages = { file?(bot: string, id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> };
+// Guard, when it's running: whether a bot may read what people other than the owner said.
+type Guard = { screen?(ask: { bot: string; where: string; person: string; lines: { name: string; text: string; person: string }[] }): Promise<{ held: number[]; reason: string; quiet: boolean; tell?: string }> };
+// A line said before a message that calls on a bot: who wrote it, and what, apart, so Guard can be asked about it.
+type Said = { head: string; name: string; person: string; text: string; owner: boolean; files: Got[]; tail: string };
+const line = (e: Said) => `${e.head}: ${e.text}${e.tail}`.slice(0, 2000);
 type Place = { gateway: string; bot: string; place: string; name: string; look: string | null };
 type Face = { look: string; png: Buffer; jpg: Buffer };
 // A bot's conversation in a place others are in, such as a server's channel, apart from its own chat.
@@ -301,7 +306,7 @@ export default async function setup(fx: PluginApi) {
   // typed /listen. Any other waits, with when and who wrote it, as what was said before the next one the bot gets, up
   // to 20.
   // One message at a time in each place, in the order they came, so a room is made once.
-  const before = new Map<string, string[]>();
+  const before = new Map<string, Said[]>();
   const inOrder = new Map<string, Promise<void>>();
   function shared(gateway: string, g: Gateway, account: string, m: Heard & { shared: NonNullable<Heard["shared"]> }) {
     const key = `${gateway}:${m.place}`;
@@ -311,8 +316,8 @@ export default async function setup(fx: PluginApi) {
     return run;
   }
   // A message no bot answers waits, with when and who wrote it, kept for the 200 places spoken in last.
-  function wait(key: string, who: string, m: Heard) {
-    const said = [...(before.get(key) ?? []), `[${sentAt(m.at)}] ${who}: ${m.text.trim() || "(files)"}`.slice(0, 2000)].slice(-20);
+  function wait(key: string, who: string, m: Heard, owner: boolean, gateway: string) {
+    const said = [...(before.get(key) ?? []), { head: `[${sentAt(m.at)}] ${who}`, name: m.name, person: `${gateway}:${m.from}`, text: m.text.trim() || "(files)", owner, files: [], tail: "" }].slice(-20);
     before.delete(key);
     before.set(key, said);
     if (before.size > 200) before.delete(before.keys().next().value!);
@@ -356,7 +361,7 @@ export default async function setup(fx: PluginApi) {
       [bot, text, command] = [undefined, m.text, false];
     }
     if (wall) {
-      if (!bot && callsOnly.has(key) && !m.shared.mentioned && !command) return wait(key, who, m);
+      if (!bot && callsOnly.has(key) && !m.shared.mentioned && !command) return wait(key, who, m, mine, gateway);
       if (!reaches(g, wall.id)) {
         if (!mine || warned.has(`off:${key}`)) return;
         warned.add(`off:${key}`);
@@ -365,13 +370,13 @@ export default async function setup(fx: PluginApi) {
       bot = wall;
     } else {
       // A place a bot answers every message in is that bot's, unless a message names another.
-      if (!bot && !m.shared.mentioned && !listener && !command) return wait(key, who, m);
+      if (!bot && !m.shared.mentioned && !listener && !command) return wait(key, who, m, mine, gateway);
       bot ??= listener ?? sharedMain(g, bots);
       if (!bot) return mine ? say(g, m.place, noBot(g)) : undefined;
       // The guard: in a place some people there can't see, a bot answers only where it was picked, so the wall holds
       // for a place the owner forgot. A place whose app doesn't say counts as one.
       if (m.shared.private !== false && !command && listener?.id !== bot.id) {
-        if (!mine || warned.has(key)) return wait(key, who, m);
+        if (!mine || warned.has(key)) return wait(key, who, m, mine, gateway);
         warned.add(key);
         return say(g, m.place, `${bot.name} isn't private, so it doesn't answer in a channel not everyone here can see. Pick ${bot.name} for ${here} in its settings in fxbot, or make a private bot for it.`);
       }
@@ -397,6 +402,24 @@ export default async function setup(fx: PluginApi) {
     const [first] = await fx.sql`insert into origins (message_id, gateway, place) values (${messageId}, ${gateway}, ${m.place}) on conflict (message_id) do nothing returning message_id`;
     if (!first) return;
     const earlier = await earlierIn(gateway, g, account, key, m, bot);
+    // With Guard running, what others said goes to it first: a message it holds doesn't reach the bot, which says so in
+    // the place, and an earlier line it holds is left out. The owner's own words aren't asked about.
+    const guard = fx.need<Guard>("guard");
+    if (typeof guard?.screen === "function") {
+      const others = earlier.said.flatMap((e, i) => (e.owner ? [] : [i]));
+      const asked = [...(mine ? [] : [{ name: m.name, text: m.text.trim() || "(files)", person: `${gateway}:${m.from}` }]), ...others.map((i) => ({ name: earlier.said[i].name, text: earlier.said[i].text, person: earlier.said[i].person }))];
+      const verdict = asked.length ? await guard.screen({ bot: bot.id, where: `${m.shared.where} on ${g.label}`, person: mine ? "" : `${gateway}:${m.from}`, lines: asked }).catch((error: Error) => void fx.log(`Guard couldn't screen a message from ${m.shared.where}: ${error.message}`)) : undefined;
+      const held = new Set(verdict?.held ?? []);
+      if (!mine && held.has(0)) {
+        const tell = verdict?.tell ?? (verdict?.quiet ? "" : "I can't help with that.");
+        if (tell) await g.put(`note:${randomUUID()}`, { place: m.place, text: `${g.voices || wall || mainOf(g, bots)?.id === bot.id ? "" : `**${bot.name}:** `}${tell}`, as: { id: bot.id, name: bot.name } }).catch((error) => fx.log(`${g.label} couldn't show a message: ${error.message}`));
+        return;
+      }
+      const dropped = others.filter((_, j) => held.has(j + (mine ? 0 : 1)));
+      for (const i of dropped) earlier.lines[i] = line({ ...earlier.said[i], text: "[a message Guard held back]", tail: "" });
+      const gone = new Set(dropped.flatMap((i) => earlier.said[i].files));
+      earlier.images = earlier.images.filter((f) => !gone.has(f));
+    }
     const { files, notes } = await intake([...(m.files ?? []), ...earlier.images]);
     for (let tries = 0; ; tries++) {
       const { room, fresh } = await roomFor(gateway, g, m.place, bot, m.shared.where, tries > 0, wall ? true : m.shared.private === false);
@@ -436,14 +459,15 @@ export default async function setup(fx: PluginApi) {
     const limit = earlierLimit();
     const [room] = await fx.sql<{ last: string | null }[]>`select last from rooms where gateway = ${gateway} and place = ${m.place} and bot = ${bot.id}`;
     const since = Boolean(room?.last);
-    if (!limit) return { lines: [] as string[], images: [] as Got[], since };
+    const of = (said: Said[], images: Got[]) => ({ said, lines: said.map(line), images, since });
+    if (!limit) return of([], []);
     let got: Earlier[];
     try {
       if (!g.recent) throw new Error("");
       got = await g.recent(m.place, { before: m.id, ...(room?.last ? { after: room.last } : {}), limit });
     } catch (error) {
       if ((error as Error).message) fx.log(`${g.label} couldn't give what was said in ${m.shared.where} before a message, so it has what gateways kept: ${(error as Error).message}`);
-      return { lines: kept.slice(-limit), images: [] as Got[], since };
+      return of(kept.slice(-limit), []);
     }
     // With Others off, only the owner's, as no one else reaches a bot then.
     got = got.filter((e) => e.from === account || others.has(gateway)).slice(-limit);
@@ -457,12 +481,12 @@ export default async function setup(fx: PluginApi) {
       room8--;
       bytes -= file.size;
     }
-    const lines = got.map((e) => {
+    const said = got.map((e): Said => {
       const files = e.files.map((f) => (taken.has(f) ? ` [${f.name}, attached]` : ` [${f.name}, ${f.type}, not sent]`)).join("");
       const reply = e.replyTo ? ` (replying to ${e.replyTo.name || "a message"})` : "";
-      return `[${sentAt(e.at)}] ${e.name} (${e.handle}${e.from === account ? ", your owner" : ""})${reply}: ${e.text.trim()}${files}`.slice(0, 2000);
+      return { head: `[${sentAt(e.at)}] ${e.name} (${e.handle}${e.from === account ? ", your owner" : ""})${reply}`, name: e.name, person: `${gateway}:${e.from}`, text: e.text.trim(), owner: e.from === account, files: e.files.filter((f) => taken.has(f)), tail: files };
     });
-    return { lines, images: got.flatMap((e) => e.files).filter((f) => taken.has(f)), since };
+    return of(said, got.flatMap((e) => e.files).filter((f) => taken.has(f)));
   }
   // What a bot is told at the start of its conversation in a place others are in.
   async function introFor(gateway: string, g: Gateway, where: string) {
@@ -620,7 +644,7 @@ export default async function setup(fx: PluginApi) {
     if (answer === "always") always.add(Number(id));
     const said = perms ? await perms.answer(Number(id), answer) : "Permissions isn't running.";
     if (said) return said;
-    return { once: "Allowed", always: "Always allowed", deny: "Denied" }[answer] ?? "";
+    return (results.has(Number(id)) ? { once: "Read", deny: "Withheld" } : { once: "Allowed", always: "Always allowed", deny: "Denied" })[answer as "once"] ?? "";
   }
 
   // Places. Each bot a paired app answers as gets one there, and a renamed bot's is renamed, checked every minute and
@@ -1044,8 +1068,13 @@ export default async function setup(fx: PluginApi) {
   // A card that ends while its message is on its way is closed once it's there.
   const carding = new Set<string>();
   const over = new Map<number, string>();
+  // A result's card, which another plugin, such as Guard, holds until the owner lets the bot read it: since
+  // Permissions 0.2.2.
+  const results = new Set<number>();
   async function carded(ask: Ask) {
-    if (ask.state !== "open") over.set(ask.id, { allowed: always.has(ask.id) ? "Always allowed" : "Allowed", denied: "Denied", expired: "Expired: not done" }[ask.state] ?? "Closed");
+    if (ask.kind === "result") results.add(ask.id);
+    const how = results.has(ask.id) ? { allowed: "Read", denied: "Withheld", expired: "Expired: withheld" } : { allowed: always.has(ask.id) ? "Always allowed" : "Allowed", denied: "Denied", expired: "Expired: not done" };
+    if (ask.state !== "open") over.set(ask.id, how[ask.state as keyof typeof how] ?? "Closed");
     if (ask.state !== "open") return ended(ask.id, over.get(ask.id)!);
     asking.set(ask.id, ask.turn);
     const name = (await fx.bots.get(ask.bot).catch(() => null))?.name ?? "A bot";
@@ -1056,12 +1085,22 @@ export default async function setup(fx: PluginApi) {
       carding.add(key);
       const action = ask.action.length > g.textMax - 600 ? `${ask.action.slice(0, g.textMax - 600)}…` : ask.action;
       const fence = "`".repeat(Math.max(3, ...[...action.matchAll(/`+/g)].map((run) => run[0].length + 1)));
-      const text = `**${name} wants to use ${ask.tool}**\n${fence}\n${action}\n${fence}${ask.reason ? `\n${ask.reason}` : ""}`;
-      const buttons: Button[] = [
-        { id: `card:${ask.id}:once`, label: "Allow once", tone: "yes" },
-        { id: `card:${ask.id}:always`, label: ask.always },
-        { id: `card:${ask.id}:deny`, label: "Deny", tone: "no" },
-      ];
+      const quote = ask.quote ? `${fence}\n${ask.quote}\n${fence}` : "";
+      const text =
+        ask.kind === "result"
+          ? `**${name} ${ask.quote ? "found instructions in" : "couldn't check"} what ${ask.tool} brought back**${quote ? `\n${quote}` : ""}${ask.reason ? `\n${ask.reason}` : ""}`
+          : `**${name} wants to use ${ask.tool}**\n${fence}\n${action}\n${fence}${ask.reason ? `\n${ask.reason}` : ""}`;
+      const buttons: Button[] =
+        ask.kind === "result"
+          ? [
+              { id: `card:${ask.id}:once`, label: "Let it read", tone: "yes" },
+              { id: `card:${ask.id}:deny`, label: "Withhold", tone: "no" },
+            ]
+          : [
+              { id: `card:${ask.id}:once`, label: "Allow once", tone: "yes" },
+              { id: `card:${ask.id}:always`, label: ask.always },
+              { id: `card:${ask.id}:deny`, label: "Deny", tone: "no" },
+            ];
       const id = await g.put(`card:${ask.id}`, { place: v.place, text, buttons, ...(v.room ? { as: { id: v.bot.id, name: v.bot.name } } : {}) }).catch((error) => void fx.log(`${g.label} couldn't show a card: ${error.message}`));
       if (id) await fx.sql`insert into cards (ask, gateway, place, shown, text) values (${ask.id}, ${v.gateway}, ${v.place}, ${id}, ${text}) on conflict do nothing`;
       carding.delete(key);
