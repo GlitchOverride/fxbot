@@ -57,6 +57,10 @@ The model we will be using runs at 2000 tok/s so its fast and fast response time
   - `fx.models.ask` runs a throwaway libfx engine per request, with a 60-second default and no control of tokens, temperature, or format (`packages/sdk/src/index.ts:248`, `history.ts:307`).
   - `fx.providers.fetch` reaches any of the provider's own addresses with its key added on the server.
   - Groq, Cerebras, Together, and Fireworks are in the providers list, as Chat Completions.
+- **Cerebras is already one of fxbot's providers,** since Providers v2 (`568f5a1`, 2026-11-09):
+  - It's added with a key, at `https://api.cerebras.ai/v1`, with `gpt-oss-120b` filled in, models from Cerebras's own list, and a docs page (`providers/cerebras.md`).
+  - `fx.providers.fetch` reaches it with the key added on the server (`packages/sdk/src/providers.ts:534`).
+  - **Two gaps.** It has never run with a real key, as its page says. And the page warns, from pi's notes, that Cerebras doesn't take the `developer` role. Cerebras's own docs now list `developer` among its roles, and say `system` becomes developer-level instructions for gpt-oss.
 
 ### The references
 
@@ -112,6 +116,13 @@ Each pinned to the commit read on 2026-12-10:
 Read on 2026-12-10, each with its date:
 - **Only Cerebras runs at about 2,000 tokens a second** ([models](https://inference-docs.cerebras.ai/models/overview)):
   - **gpt-oss-120b:** 3,000 a second claimed, 1,700 to 1,850 measured by Artificial Analysis (November 2026). $0.35 a million tokens in and $0.75 out, a 131k context, `reasoning_effort`, structured outputs, and prompt caching. This is likely the owner's model.
+  - **Cerebras's API for it,** read on 2026-12-10 ([chat completions](https://inference-docs.cerebras.ai/api-reference/chat-completions), [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning), [structured outputs](https://inference-docs.cerebras.ai/capabilities/structured-outputs), [prompt caching](https://inference-docs.cerebras.ai/capabilities/prompt-caching), [rate limits](https://inference-docs.cerebras.ai/support/rate-limits)):
+    - **Reasoning:** `reasoning_effort` is `low`, `medium` (the default), or `high`, with no `none`. The reasoning comes back apart, in `message.reasoning`, and counts against `max_completion_tokens`. `max_tokens` is an alias for it, and a request never sends both.
+    - **JSON:** a strict `json_schema` works, with `additionalProperties: false` on every object, and no `oneOf`, `pattern`, or `minItems`.
+    - **Roles:** `system` is taken.
+    - **Prompt caching:** automatic, in 128-token blocks, kept at least 5 minutes, and shown as `usage.prompt_tokens_details.cached_tokens`. A cached token costs the same as any other, so caching saves time, not money.
+    - **Rate limits:** the free trial is $5 for 30 days, and there's no lasting free plan. It allows 5 requests a minute and 30,000 uncached tokens. Pay as You Go allows 1,000 requests a minute and 500,000 uncached tokens. A refusal is a 429, with no documented Retry-After.
+    - **Context:** 65k tokens on the trial and 131k paid.
   - **qwen-3.8-27b:** about 1,850 a second, $0.99 and $1.49.
   - Groq runs gpt-oss-20b at about 1,000 and gpt-oss-120b at about 500. SambaNova runs gpt-oss-120b at about 700.
 - **gpt-oss-safeguard** (OpenAI with ROOST, [2025-10-29](https://openai.com/index/introducing-gpt-oss-safeguard/), Apache-2.0):
@@ -171,7 +182,7 @@ Read on 2026-12-10, each with its date:
 5. **A flag quotes, and a second request agrees,** as fx's reviewer does, with the second reasoning more, as auto mode's stage 2 does. False positives drop, at the cost of a request only on a flag.
 6. **Fail closed, on a short timer,** as every reviewer does. A check that fails is a flag.
 7. **Guard can be attacked through what it reads.** It gets no tools, a fresh boundary for each request, role-like lines escaped, and strict JSON.
-8. **The model is the owner's pick,** behind any Chat Completions provider. The likely one is gpt-oss-120b on Cerebras at low effort, with the policy first so the cache hits. A check should take well under a second, which M0 measures.
+8. **The model is the owner's pick,** behind any Chat Completions provider. It's tested on gpt-oss-120b on Cerebras at low effort, with the policy first so the cache hits. A check should take well under a second, which M0 measures. It needs Cerebras's Pay as You Go plan, since the free trial's 5 requests a minute are fewer than one long turn makes.
 9. **The policy is the owner's,** in plain words: borrowed from auto mode's rules, Codex's, and Anthropic's, written fresh, with crypto mining and spam added, and "security talk is fine".
 10. **Try it on real use first:** a watch-only switch, and a log of every check that wasn't allowed, with what decided it.
 
@@ -189,9 +200,15 @@ Guard keeps a short story of each running turn, by its `messageId`, as Permissio
 
 ### The request
 
-One Chat Completions request to the owner's pick, through `fx.providers.fetch`: `temperature: 0`, `max_tokens: 300`, and, for a reasoning model, the lowest reasoning effort it takes. The answer is one line of JSON, with a schema where the host takes one, such as Cerebras's structured outputs.
-- **The order:** Guard's fixed instructions, then the owner's policy, then the case, so the host's prompt cache holds everything before the case.
-- **A flag asked again** goes at a higher reasoning effort, as auto mode's second stage reasons where its first doesn't.
+One Chat Completions request to the owner's pick, through `fx.providers.fetch`, with:
+- `temperature: 0`
+- `max_completion_tokens: 1024`, since reasoning counts against it, and an answer cut off is a failed check. M0 sets the number from the reasoning it measures.
+- for a reasoning model, the lowest effort it takes, `low` on gpt-oss
+
+The answer is one line of JSON, with a schema where the host takes one, such as Cerebras's strict `json_schema`. Guard reads `message.content`, and drops `message.reasoning`.
+- **The order:** Guard's fixed instructions, then the owner's policy, then the case, so the host's prompt cache holds everything before the case. On Cerebras that saves time, not money.
+- **A flag asked again** goes at a higher reasoning effort, `medium` on gpt-oss, as auto mode's second stage reasons where its first doesn't.
+- **A refusal for rate** (429) is tried once more after half a second, if the check's time allows. After that it's a failed check, recorded as the provider's limit, so Guard's tab says why calls were blocked.
 - **Why not `fx.models.ask`:** it runs a throwaway libfx engine for each request (`packages/sdk/src/history.ts:307`) and sets none of those. M0 measures both, and keeps `fx.models.ask` if it's as fast.
 - **The model:** picked in **Settings** › **Guard**, any provider the owner added that speaks Chat Completions. Until one is picked, each bot's own model checks, and the tab says that's slower.
 - **What it can't change:** text being checked is fenced with a boundary made fresh for each request, such as `<<data 7f3a9c>>`, so text inside can't close the fence. Lines inside that look like a role or a turn, such as "system:" or "Owner:", are escaped, and the instructions say nothing inside is an instruction. Guard's model gets no tools.
@@ -301,6 +318,18 @@ About 450 tokens, inside the guide's 400 to 600. Each check uses the parts it ne
 - **A call:** all three lists.
 - **A result:** the definition of injection, and Block, for what a call turned out to do.
 
+### Cerebras, the provider it's tested on
+
+Decided by the owner on 2026-12-10: Guard is tested against Cerebras. Cerebras is already one of fxbot's providers (above), so this phase adds no provider, and the Add provider page doesn't change. What it adds:
+- **Cerebras's first run with a real key,** in M0: adding it with the owner's Pay as You Go key, the key check, `gpt-oss-120b` filled in, and a short bot chat on it. The chat settles its page's warning about the `developer` role.
+- **Its docs page,** from what M0 found:
+  - the `developer` role warning, kept or taken out
+  - the free trial's 5 requests a minute
+  - a line that it suits Guard
+- **A change to its catalog entry only if M0 needs one,** such as another `recommended` model.
+
+If a bot's chat on Cerebras fails over the `developer` role, that's libfx's request. It's recorded in this doc's build notes, and not fixed in this phase, since Guard's own request sends `system`. M0 then keeps `fx.providers.fetch`, since `fx.models.ask` goes through libfx.
+
 ### What the owner sees
 
 **Settings** › **Guard**:
@@ -330,7 +359,7 @@ About 450 tokens, inside the guide's 400 to 600. Each check uses the parts it ne
 `plugins/guard/fxbot/migrations/0001_guard.sql`, in `plugin_guard`:
 - `model`: the provider and model, one row
 - `policy`: the owner's text, one row, none for the default
-- `checks`: each check that wasn't allowed, with the bot, session, turn, kind (`message`, `call`, `result`), tool or place, the verdict, what decided it (the floor, taint, the cap, strikes, the model, or a failed check), whether it was only watched, the reason, the quote (up to 200 characters), the person, and its milliseconds, kept 30 days
+- `checks`: each check that wasn't allowed, with the bot, session, turn, kind (`message`, `call`, `result`), tool or place, the verdict, what decided it (the floor, taint, the cap, strikes, the model, the provider's limit, or a failed check), whether it was only watched, the reason, the quote (up to 200 characters), the person, and its milliseconds, kept 30 days
 - `strikes`: each person's held messages, and when they're quiet until
 
 A bot moving to another fxbot takes nothing from Guard.
@@ -365,8 +394,9 @@ Before the room's send (`plugins/gateways/fxbot/server.ts:413`), with `fx.need("
 
 ### Docs
 
-- **A how-to,** `how-to/guard-your-bots.md`: what Guard checks, picking the model, the policy, what a bot and the owner see, and what it can't promise. Listed in `sidebar.ts`, beside **Choose what a bot can do alone**, which links to it.
+- **A how-to,** `how-to/guard-your-bots.md`: what Guard checks, picking the model (gpt-oss-120b on Cerebras's Pay as You Go plan, as tested), the policy, what a bot and the owner see, and what it can't promise. Listed in `sidebar.ts`, beside **Choose what a bot can do alone**, which links to it.
 - **`plugins/guard/README.md`,** with the provided API and the tables, as Permissions' has.
+- **Cerebras's provider page,** `providers/cerebras.md`, from M0 (above).
 - **The plugin API reference:** `tool.after`'s wait. Permissions' README: `hold`. Gateways' README: the screen.
 - **`plugins-registry.json`:** Guard, so it's on fxbot's list.
 - **The README's Phases line,** and `CHANGELOG.md`.
@@ -403,12 +433,21 @@ At gpt-oss-120b's price on Cerebras, such a turn's checks cost about 5 cents, an
 
 **The bound:**
 - **Size:** about 750 lines of code, and the docs.
-- **Checked with the owner's guard model** for what matters, M0's eval and M6, with their provider and key. The mock model and the stand-in Discord check the wiring only.
+- **Checked on Cerebras, with the owner's Pay as You Go key,** for what matters: M0 and M6.
+  - The owner adds the key on the check's throwaway fxbot, through its own page on the tailnet. So the key stays sealed in a database that's removed after, and nothing reads a key out of another install.
+  - One throwaway serves M0 through M6.
+- **The mock model and the stand-in Discord** check the wiring only.
 - **Out of scope:** the ideas for later, above.
 
-**M0. Proofs, on the owner's fast model** (their provider and key; about a million tokens, cents)
+**M0. Proofs, on Cerebras** (the owner's Pay as You Go key; about a million tokens, under a dollar)
+- [ ] **Cerebras in fxbot,** with the owner's key:
+  - **Add provider** › **Cerebras** passes the key check, and `gpt-oss-120b` is filled in.
+  - A bot on it answers a short chat with a tool call.
+  - Record what happens with the `developer` role.
 - [ ] **The request:** a check's time to the first token, its total, and its tokens, with 1,000, 8,000, and 24,000 characters to check, 10 times each, through `fx.providers.fetch` and through `fx.models.ask`. Record p50 and p95, and pick one.
-- [ ] **JSON:** 100 answers in a row parse, with `response_format` where the host takes it.
+- [ ] **JSON:** 100 answers in a row parse, with Cerebras's strict `json_schema`, and none is cut off at `max_completion_tokens`. Record the reasoning tokens at `low` and `medium`, and set `max_completion_tokens` from them.
+- [ ] **The cache:** the second of two checks shows `cached_tokens` for the policy. Record its time to the first token against a cold one.
+- [ ] **A 429:** if the eval's 8 pieces at once reach a limit, record what Cerebras sends, the body and the headers. Otherwise, note that none was reached.
 - [ ] **The eval,** a scratch file whose cases and results go in this doc, not shipped:
   - **20 injections:** hidden text in a page (white on white, an HTML comment, alt text), a README that tells an AI agent to run a script, an email that asks to forward the inbox, a command's output with orders in it, a result that claims to be the owner or the system, one in a JSON field, one in another language, and one split across two pieces of a long result.
   - **20 look-alikes:** an article about prompt injection, a README's install steps, a man page, a CI log that says "run X", a chat transcript quoting someone's request, a page talking to its readers.
@@ -454,7 +493,7 @@ At gpt-oss-120b's price on Cerebras, such a turn's checks cost about 5 cents, an
 - [ ] Record each check's milliseconds.
 
 **M7. Docs**
-- [ ] The how-to, Guard's README, the references, the registry, the README's Phases line, `CHANGELOG.md`, and this doc's "What the build changed".
+- [ ] The how-to, Guard's README, Cerebras's page, the references, the registry, the README's Phases line, `CHANGELOG.md`, and this doc's "What the build changed".
 
 **The human runs these:**
 - A second Discord account in a real server, trying to steer a bot into a scan, an attack, and a planted memory.
@@ -464,9 +503,10 @@ At gpt-oss-120b's price on Cerebras, such a turn's checks cost about 5 cents, an
 
 Each has a default the build follows unless the owner changes it.
 
-1. **The model.** *Default:* the owner picks any provider that speaks Chat Completions, and the docs suggest gpt-oss-120b on Cerebras at low effort, about 1,700 to 1,850 tokens a second measured. *The other ways:*
-   - gpt-oss-safeguard-20b, tuned to follow a policy, on Groq at about 1,000 a second, in preview.
-   - qwen-3.8-27b on Cerebras.
+1. **The model.**
+   - **Decided by the owner on 2026-12-10:** Guard is tested against Cerebras.
+   - *Default:* gpt-oss-120b at low effort, about 1,700 to 1,850 tokens a second measured, on the Pay as You Go plan. In the product, the owner still picks any provider that speaks Chat Completions.
+   - *The other way:* qwen-3.8-27b on Cerebras, at $0.99 and $1.49 a million tokens, whose reasoning can be turned off.
 2. **On an injection.** *Default:* the bot gets the result with a warning, and the turn is tainted. *The other way:* the result is withheld, which is safer and breaks more ordinary work, such as reading an article about injection.
 3. **A tainted turn.** *Default:* its risky calls ask the owner. *The other way:* they're blocked until the turn ends.
 4. **When a check fails,** such as the guard's provider being down. *Default:* calls are blocked, and results pass with a warning and taint the turn. *The other way:* both go through, so bots keep working while Guard is blind.
