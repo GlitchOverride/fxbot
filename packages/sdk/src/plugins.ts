@@ -203,6 +203,7 @@ function within<T>(run: () => T | Promise<T>, ms: number, what: string): Promise
 }
 
 type Wait = (call: { input: unknown }) => Promise<{ block: string } | void>;
+type AfterWait = (call: { result: unknown }) => Promise<{ result: unknown } | void>;
 
 // What fxbot's core gives plugins: its bots, and turns marked as the plugin's.
 export type PluginHost = {
@@ -764,11 +765,12 @@ export async function createPlugins(options: {
 
   // A hook's handlers, plugin by plugin, for the event's bot. A message hook may handle the message, and a tool.before
   // hook may block the call; either ends the run with its answer. A message hook may also ask to start the chat over:
-  // the first such answer counts, and the other hooks still run. A handler that throws or runs late is logged and
-  // skipped, except before a tool call, where it blocks, so a broken guard never lets a call through.
-  async function run<E extends keyof HookEvents>(event: E, payload: HookEvents[E] & { bot: string }): Promise<{ handled?: true; block?: string; startOver?: { ask: string }; waits?: Wait[] } | undefined> {
+  // the first such answer counts, and the other hooks still run. A tool hook may answer a wait, which runs after them
+  // all. A handler that throws or runs late is logged and skipped, except before a tool call, where it blocks, so a
+  // broken guard never lets a call through.
+  async function run<E extends keyof HookEvents>(event: E, payload: HookEvents[E] & { bot: string }): Promise<{ handled?: true; block?: string; startOver?: { ask: string }; waits?: (Wait | AfterWait)[] } | undefined> {
     let startOver: { ask: string } | undefined;
-    const waits: Wait[] = [];
+    const waits: (Wait | AfterWait)[] = [];
     for (const plugin of plugins.values()) {
       if (!applies(plugin, payload.bot)) continue;
       for (const handler of plugin.loaded!.hooks.get(event) ?? []) {
@@ -776,7 +778,7 @@ export async function createPlugins(options: {
           const answer = (await within(() => handler(payload), limit, `A ${event} hook`)) as { handled?: unknown; block?: unknown; startOver?: { ask?: unknown }; wait?: unknown } | undefined;
           if (event === "message" && answer?.handled === true) return { handled: true };
           if (event === "tool.before" && typeof answer?.block === "string") return { block: answer.block };
-          if (event === "tool.before" && typeof answer?.wait === "function") waits.push(answer.wait as Wait);
+          if ((event === "tool.before" || event === "tool.after") && typeof answer?.wait === "function") waits.push(answer.wait as Wait | AfterWait);
           if (event === "message" && answer?.startOver && !startOver) {
             const ask = answer.startOver.ask;
             if (typeof ask === "string" && ask.trim() && Buffer.byteLength(ask) <= 16 * 1024) startOver = { ask };
@@ -817,10 +819,13 @@ export async function createPlugins(options: {
         const answer = await run("tool.before", call);
         if (answer?.block) throw new Error(answer.block);
         // A wait outlasts a hook's time, for a person or a model, and ends with the call.
-        for (const wait of answer?.waits ?? []) {
+        const held = <T>(waiting: Promise<T>) => {
           const stopped = new Promise<never>((_, fail) => context.signal.addEventListener("abort", () => fail(new Error("The turn was stopped.")), { once: true }));
           options.hold(bot, 1);
-          const verdict = await Promise.race([wait({ input: call.input }), stopped]).finally(() => options.hold(bot, -1));
+          return Promise.race([waiting, stopped]).finally(() => options.hold(bot, -1));
+        };
+        for (const wait of (answer?.waits ?? []) as Wait[]) {
+          const verdict = await held(wait({ input: call.input }));
           if (verdict?.block) throw new Error(verdict.block);
         }
         const after: HookEvents["tool.after"] & { bot: string } = { ...call };
@@ -831,7 +836,11 @@ export async function createPlugins(options: {
           await run("tool.after", after);
           throw error;
         }
-        await run("tool.after", after);
+        const later = await run("tool.after", after);
+        for (const wait of (later?.waits ?? []) as AfterWait[]) {
+          const answered = await held(wait({ result: after.result }));
+          if (answered && "result" in answered) after.result = answered.result;
+        }
         return after.result;
       },
     };

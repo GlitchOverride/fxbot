@@ -15,8 +15,9 @@ export type HookEvents = {
    * `{ wait }`, for what takes longer than a hook may. `callId` holds across a restart, and `safe` is the tool's own word
    * that it only reads, or writes the bot's own notes. `label` is the session's, from `newSession`, or null. Since 0.9.0. */
   "tool.before": { bot: string; session: string; label: string | null; messageId: string; callId: string; tool: string; description: string; input: unknown; safe: boolean };
-  /** After it: change `result`. A call that failed has `error` instead. */
-  "tool.after": { bot: string; session: string; label: string | null; messageId: string; tool: string; input: unknown; result?: unknown; error?: string };
+  /** After it: change `result`, or answer `{ wait }`, for what takes longer than a hook may. A call that failed has
+   * `error` instead. `callId` and `safe` are as before the call. Since 0.16.0. */
+  "tool.after": { bot: string; session: string; label: string | null; messageId: string; callId: string; tool: string; description: string; input: unknown; safe: boolean; result?: unknown; error?: string };
   /** Once libfx accepts the prompt, or in a bot's own chat, when a turn it waited behind ends. Only observes. */
   "turn.start": { bot: string; session: string; messageId: string; text: string; from?: string; asked?: string };
   /** When the turn ends, with its reply, or `error` when it failed, or `cancelled` when it was stopped. Only observes. */
@@ -51,9 +52,13 @@ export type HookEvents = {
 // message goes to the new chat.
 // A tool.before hook's `wait` runs after every hook, with no time limit but the call's own, on the final input. It answers
 // `{ block: reason }`, or nothing, and the call runs.
+// A tool.after hook's `wait` runs after every hook, on a call that didn't fail, with the result as the hooks left it. It
+// answers `{ result }`, the result the model reads, or nothing, and the result stands; the next wait sees what it
+// answered. One that throws fails the call with its message, so a broken check never lets a result through. Since 0.16.0.
 export type HookAnswers = {
   message: { handled: true } | { startOver: { ask: string } };
   "tool.before": { block: string } | { wait: (call: { input: unknown }) => Promise<{ block: string } | void> };
+  "tool.after": { wait: (call: { result: unknown }) => Promise<{ result: unknown } | void> };
 };
 export type Hook<E extends keyof HookEvents> = (event: HookEvents[E]) => unknown;
 
