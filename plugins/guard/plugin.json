@@ -1,0 +1,38 @@
+{
+  "name": "guard",
+  "version": "0.1.0",
+  "description": "A fast model checks what others say to your bots, each risky tool call, and each tool result for prompt injection.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "sh.fxbot": {
+      "minFxbot": "0.16.0",
+      "server": "./fxbot/server.ts",
+      "page": "./fxbot/page.js",
+      "migrations": "./fxbot/migrations",
+      "needs": { "permissions": { "optional": true } },
+      "settings": [
+        { "name": "checks", "description": "Which checks run: messages, calls, and results", "default": "messages, calls, results" },
+        { "name": "watch", "description": "Record what Guard would do, and change nothing", "default": "off", "options": [
+          { "value": "off", "label": "Off" },
+          { "value": "on", "label": "On" }
+        ] },
+        { "name": "seconds", "description": "The most seconds a call's check takes, 1 to 4", "default": "3" },
+        { "name": "unchecked", "description": "A check that fails: ask you, block, or allow", "default": "ask", "options": [
+          { "value": "ask", "label": "Ask" },
+          { "value": "block", "label": "Block" },
+          { "value": "allow", "label": "Allow" }
+        ] },
+        { "name": "injection", "description": "A result with prompt injection: ask you, warn the bot, or withhold it", "default": "ask", "options": [
+          { "value": "ask", "label": "Ask" },
+          { "value": "warn", "label": "Warn" },
+          { "value": "withhold", "label": "Withhold" }
+        ] },
+        { "name": "calls", "description": "The most tool calls in a turn someone else steers, 10 to 500", "default": "60" },
+        { "name": "strikes", "description": "Held messages in 24 hours before a person is left alone, 1 to 10", "default": "3" },
+        { "name": "cooldown", "description": "Hours a person is left alone, 1 to 720", "default": "24" },
+        { "name": "trusted", "description": "Plugins whose turns are your own words", "default": "routines, phone, chat-rooms" },
+        { "name": "skip", "description": "Tools whose results aren't checked", "default": "" }
+      ]
+    }
+  }
+}
