@@ -47,7 +47,8 @@ export type Fold = {
 // A fenced code block a plugin draws: its text, its language, what follows the language on the fence, and whether the
 // fence is still open, as it is while a reply streams.
 export type CodeBlockProps = { code: string; language: string; meta?: string; incomplete: boolean };
-type Nav = { label: string; path: string; icon?: ComponentType<{ className?: string }> };
+// `dock`: its button opens and closes the screen docked at the right of every screen (dock.tsx), in place of going to it.
+type Nav = { label: string; path: string; icon?: ComponentType<{ className?: string }>; dock?: boolean };
 // What a plugin offers a box's @ list, as herdr offers its agents: up to 8 choices for what follows the @, for the bot
 // whose box it is. `name` shows, and a pick is written `[@name](link "title")`, which a bot reads.
 export type MentionChoice = { key: string; name: string; link: string; title?: string; detail?: string };

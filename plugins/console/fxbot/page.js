@@ -113,8 +113,59 @@ function stats(events, nameOf) {
 	}
 	return [...rows.values()].sort((a, b) => bySource(a.source, b.source) || a.kind.localeCompare(b.kind) || a.what.localeCompare(b.what));
 }
-function Stats({ rows }) {
+function Stats({ rows, narrow }) {
 	if (!rows.length) return null;
+	const per = (row) => `${num(row.minute)} ${row.kind === "checks" ? row.minute === 1 ? "check" : "checks" : row.minute === 1 ? "call" : "calls"}${row.tokens ? `, ${num(row.tokens)} tokens out` : ""} in the last minute`;
+	if (narrow) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+		style: {
+			border: "1px solid var(--border)",
+			borderRadius: 8,
+			fontSize: 12,
+			fontVariantNumeric: "tabular-nums"
+		},
+		children: rows.map((row, i) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				padding: "6px 10px",
+				...i ? { borderTop: "1px solid var(--border)" } : {}
+			},
+			children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					style: { fontFamily: "var(--font-mono, monospace)" },
+					children: row.source
+				}),
+				" ",
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					style: { color: "var(--muted-foreground)" },
+					children: row.kind
+				}),
+				row.what && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [" · ", row.what] })
+			] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				style: { color: "var(--muted-foreground)" },
+				children: [
+					row.server.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						style: { color: "var(--foreground)" },
+						title: "Output tokens a second, from the reply's time_info: the provider's server's own timing.",
+						children: [
+							num(median(row.server)),
+							" tok/s server (last ",
+							num(row.server.at(-1)),
+							")"
+						]
+					}, "s"),
+					row.wall.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [num(median(row.wall)), " tok/s wall"] }, "w"),
+					row.first.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["first ", ms(median(row.first))] }, "f"),
+					row.ms.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						ms(median(row.ms)),
+						" p50, ",
+						ms(median(row.ms, .95)),
+						" p95"
+					] }, "t"),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [num(row.count), " in all"] }, "c"),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: per(row) }, "m")
+				].filter(Boolean).flatMap((part, j) => j ? [" · ", part] : [part])
+			})]
+		}, row.key))
+	});
 	const cell = {
 		padding: "4px 10px",
 		whiteSpace: "nowrap",
@@ -321,8 +372,77 @@ const column = {
 	textOverflow: "ellipsis",
 	whiteSpace: "nowrap"
 };
-function Row({ event, bot, open, toggle }) {
+function Row({ event, bot, open, toggle, narrow }) {
 	const line = summary(event) ?? "";
+	if (narrow) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			borderBottom: "1px solid var(--border)",
+			...colors[tone(event)] ?? {}
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+			type: "button",
+			onClick: toggle,
+			style: {
+				display: "grid",
+				gap: 1,
+				width: "100%",
+				textAlign: "left",
+				padding: "4px 8px",
+				background: "none",
+				border: 0,
+				cursor: "pointer",
+				color: "inherit",
+				font: "inherit"
+			},
+			children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				style: {
+					display: "flex",
+					gap: 8,
+					minWidth: 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: {
+							color: "var(--muted-foreground)",
+							flexShrink: 0
+						},
+						children: time(event.at)
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: { flexShrink: 0 },
+						children: event.type
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						style: {
+							...column,
+							flexShrink: 1,
+							color: "var(--muted-foreground)"
+						},
+						children: [event.source, bot ? ` · ${bot}` : ""]
+					})
+				]
+			}), line && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				style: {
+					minWidth: 0,
+					overflow: "hidden",
+					textOverflow: "ellipsis",
+					whiteSpace: open ? "pre-wrap" : "nowrap",
+					wordBreak: "break-word"
+				},
+				children: line
+			})]
+		}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+			style: {
+				margin: 0,
+				padding: "4px 8px 10px 8px",
+				whiteSpace: "pre-wrap",
+				wordBreak: "break-word",
+				fontSize: 11,
+				color: "var(--muted-foreground)"
+			},
+			children: JSON.stringify(event, null, 2)
+		})]
+	});
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 		style: {
 			borderBottom: "1px solid var(--border)",
@@ -425,6 +545,13 @@ function ConsoleScreen() {
 	});
 	const list = (0, react.useRef)(null);
 	const stuck = (0, react.useRef)(true);
+	const frame = (0, react.useRef)(null);
+	const [narrow, setNarrow] = (0, react.useState)(false);
+	(0, react.useEffect)(() => {
+		const watch = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 720));
+		watch.observe(frame.current);
+		return () => watch.disconnect();
+	}, []);
 	(0, react.useEffect)(() => {
 		if (paused) return;
 		let stop = false;
@@ -474,6 +601,7 @@ function ConsoleScreen() {
 		setOpened(/* @__PURE__ */ new Set());
 	};
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		ref: frame,
 		style: {
 			display: "flex",
 			flexDirection: "column",
@@ -547,7 +675,10 @@ function ConsoleScreen() {
 						})
 					]
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stats, { rows }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Stats, {
+					rows,
+					narrow
+				}),
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 					ref: list,
 					role: "log",
@@ -566,7 +697,8 @@ function ConsoleScreen() {
 						event,
 						bot: bots.find((b) => b.id === event.bot)?.name,
 						open: opened.has(event.id),
-						toggle: () => toggle(event.id)
+						toggle: () => toggle(event.id),
+						narrow
 					}, event.id)) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 						style: {
 							padding: 12,
@@ -608,7 +740,8 @@ function setup(app) {
 	app.nav({
 		label: "Console",
 		path: "/",
-		icon: ConsoleIcon
+		icon: ConsoleIcon,
+		dock: true
 	});
 	app.route("/", ConsoleScreen);
 }

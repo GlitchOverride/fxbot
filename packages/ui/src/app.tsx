@@ -47,6 +47,7 @@ import { LookDialog, type BotLook } from "./look-picker.tsx";
 import { Fold, PillEntry, type Folded } from "./fold.tsx";
 import { Onboarding } from "./onboarding.tsx";
 import { BesideHost, BesidePanel, useBeside } from "./beside.tsx";
+import { Dock, useDock } from "./dock.tsx";
 import { BotPanel, kindOf, usePanel } from "./bot-panel.tsx";
 import { SidebarGutter, sidebarWidth, useWidth } from "./resize.tsx";
 import { BotMemories } from "./memories.tsx";
@@ -190,6 +191,7 @@ export function App() {
           <SidebarInset className="h-dvh overflow-hidden pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:peer-data-[state=expanded]:pl-0">
             {screen}
           </SidebarInset>
+          {!onboarding && <Dock />}
           <NewBot open={creating} onOpenChange={setCreating} onCreated={created} />
         </SidebarProvider>
       </TooltipProvider>
@@ -306,6 +308,7 @@ function BotSidebar({ profiles, offline, active, onNew, onChange }: { profiles: 
   );
   const newVersion = useNewVersion();
   const pluginNav = usePluginNav();
+  const [docked, setDocked] = useDock();
   return (
     <Sidebar className="bg-sidebar pl-[env(safe-area-inset-left)]">
       <SidebarHeader className="flex-row items-center justify-end pt-[calc(0.5rem+env(safe-area-inset-top))]">
@@ -425,19 +428,33 @@ function BotSidebar({ profiles, offline, active, onNew, onChange }: { profiles: 
             </TooltipTrigger>
             <TooltipContent>Library</TooltipContent>
           </Tooltip>
-          {pluginNav.map(({ plugin, label, href, icon: Icon, iconKey }) => (
+          {pluginNav.map(({ plugin, label, href, icon: Icon, iconKey, dock }) => (
             <Tooltip key={href}>
               <TooltipTrigger asChild>
-                <a
-                  href={href}
-                  onClick={open}
-                  aria-label={label}
-                  aria-current={location.pathname === href ? "page" : undefined}
-                  className={buttonVariants({ variant: "ghost", size: "icon", className: "shrink-0 aria-[current=page]:bg-sidebar-accent" })}
-                >
-                  {Icon ? <Icon className="size-4" /> : <PluginIcon iconKey={iconKey} size={20} />}
-                  <span className="sr-only">{plugin}</span>
-                </a>
+                {dock ? (
+                  // Docked at the right of every screen: the button opens and closes it.
+                  <button
+                    type="button"
+                    onClick={() => (setDocked(docked === href ? null : href), setOpenMobile(false))}
+                    aria-label={label}
+                    aria-pressed={docked === href}
+                    className={buttonVariants({ variant: "ghost", size: "icon", className: "shrink-0 aria-pressed:bg-sidebar-accent" })}
+                  >
+                    {Icon ? <Icon className="size-4" /> : <PluginIcon iconKey={iconKey} size={20} />}
+                    <span className="sr-only">{plugin}</span>
+                  </button>
+                ) : (
+                  <a
+                    href={href}
+                    onClick={open}
+                    aria-label={label}
+                    aria-current={location.pathname === href ? "page" : undefined}
+                    className={buttonVariants({ variant: "ghost", size: "icon", className: "shrink-0 aria-[current=page]:bg-sidebar-accent" })}
+                  >
+                    {Icon ? <Icon className="size-4" /> : <PluginIcon iconKey={iconKey} size={20} />}
+                    <span className="sr-only">{plugin}</span>
+                  </a>
+                )}
               </TooltipTrigger>
               <TooltipContent>{label}</TooltipContent>
             </Tooltip>

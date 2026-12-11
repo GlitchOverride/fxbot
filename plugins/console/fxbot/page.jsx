@@ -112,8 +112,43 @@ function stats(events, nameOf) {
   return [...rows.values()].sort((a, b) => bySource(a.source, b.source) || a.kind.localeCompare(b.kind) || a.what.localeCompare(b.what));
 }
 
-function Stats({ rows }) {
+function Stats({ rows, narrow }) {
   if (!rows.length) return null;
+  const per = (row) => `${num(row.minute)} ${row.kind === "checks" ? (row.minute === 1 ? "check" : "checks") : row.minute === 1 ? "call" : "calls"}${row.tokens ? `, ${num(row.tokens)} tokens out` : ""} in the last minute`;
+  // Narrow, as when docked: each row on two lines, with every number.
+  if (narrow)
+    return (
+      <div style={{ border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
+        {rows.map((row, i) => (
+          <div key={row.key} style={{ padding: "6px 10px", ...(i ? { borderTop: "1px solid var(--border)" } : {}) }}>
+            <div>
+              <span style={{ fontFamily: "var(--font-mono, monospace)" }}>{row.source}</span> <span style={{ color: "var(--muted-foreground)" }}>{row.kind}</span>
+              {row.what && <span> · {row.what}</span>}
+            </div>
+            <div style={{ color: "var(--muted-foreground)" }}>
+              {[
+                row.server.length && (
+                  <span key="s" style={{ color: "var(--foreground)" }} title="Output tokens a second, from the reply's time_info: the provider's server's own timing.">
+                    {num(median(row.server))} tok/s server (last {num(row.server.at(-1))})
+                  </span>
+                ),
+                row.wall.length && <span key="w">{num(median(row.wall))} tok/s wall</span>,
+                row.first.length && <span key="f">first {ms(median(row.first))}</span>,
+                row.ms.length && (
+                  <span key="t">
+                    {ms(median(row.ms))} p50, {ms(median(row.ms, 0.95))} p95
+                  </span>
+                ),
+                <span key="c">{num(row.count)} in all</span>,
+                <span key="m">{per(row)}</span>,
+              ]
+                .filter(Boolean)
+                .flatMap((part, j) => (j ? [" · ", part] : [part]))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   const cell = { padding: "4px 10px", whiteSpace: "nowrap", textAlign: "right" };
   const head = { ...cell, fontWeight: 500, color: "var(--muted-foreground)" };
   return (
@@ -206,8 +241,32 @@ function Sources({ seen, hidden, setHidden }) {
 
 const column = { flexShrink: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
-function Row({ event, bot, open, toggle }) {
+// A row on one line, or narrow, as when docked, its time, type, source, and bot above what it says.
+function Row({ event, bot, open, toggle, narrow }) {
   const line = summary(event) ?? "";
+  if (narrow)
+    return (
+      <div style={{ borderBottom: "1px solid var(--border)", ...(colors[tone(event)] ?? {}) }}>
+        <button
+          type="button"
+          onClick={toggle}
+          style={{ display: "grid", gap: 1, width: "100%", textAlign: "left", padding: "4px 8px", background: "none", border: 0, cursor: "pointer", color: "inherit", font: "inherit" }}
+        >
+          <span style={{ display: "flex", gap: 8, minWidth: 0 }}>
+            <span style={{ color: "var(--muted-foreground)", flexShrink: 0 }}>{time(event.at)}</span>
+            <span style={{ flexShrink: 0 }}>{event.type}</span>
+            <span style={{ ...column, flexShrink: 1, color: "var(--muted-foreground)" }}>
+              {event.source}
+              {bot ? ` · ${bot}` : ""}
+            </span>
+          </span>
+          {line && <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: open ? "pre-wrap" : "nowrap", wordBreak: "break-word" }}>{line}</span>}
+        </button>
+        {open && (
+          <pre style={{ margin: 0, padding: "4px 8px 10px 8px", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 11, color: "var(--muted-foreground)" }}>{JSON.stringify(event, null, 2)}</pre>
+        )}
+      </div>
+    );
   return (
     <div style={{ borderBottom: "1px solid var(--border)", ...(colors[tone(event)] ?? {}) }}>
       <button
@@ -252,6 +311,14 @@ function ConsoleScreen() {
   const at = useRef({ run: null, last: 0, floor: 0 });
   const list = useRef(null);
   const stuck = useRef(true);
+  // Narrow, as when docked beside the app: each event on two lines.
+  const frame = useRef(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const watch = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 720));
+    watch.observe(frame.current);
+    return () => watch.disconnect();
+  }, []);
 
   // New events every second, while not paused. A new run of the plugin starts the list over.
   useEffect(() => {
@@ -307,7 +374,7 @@ function ConsoleScreen() {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+    <div ref={frame} style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <Header title="Console">
         <Button size="sm" variant="ghost" onClick={() => setPaused(!paused)}>
           {paused ? "Resume" : "Pause"}
@@ -325,7 +392,7 @@ function ConsoleScreen() {
           </span>
           {error && <span style={{ fontSize: 12, color: "var(--destructive)" }}>{error}</span>}
         </div>
-        <Stats rows={rows} />
+        <Stats rows={rows} narrow={narrow} />
         <div
           ref={list}
           role="log"
@@ -334,7 +401,7 @@ function ConsoleScreen() {
           style={{ flex: 1, minHeight: 0, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 8, fontFamily: "var(--font-mono, ui-monospace, monospace)", fontSize: 12 }}
         >
           {shown.length ? (
-            shown.map((event) => <Row key={event.id} event={event} bot={bots.find((b) => b.id === event.bot)?.name} open={opened.has(event.id)} toggle={() => toggle(event.id)} />)
+            shown.map((event) => <Row key={event.id} event={event} bot={bots.find((b) => b.id === event.bot)?.name} open={opened.has(event.id)} toggle={() => toggle(event.id)} narrow={narrow} />)
           ) : (
             <p style={{ padding: 12, color: "var(--muted-foreground)", fontFamily: "inherit" }}>
               {events.length ? "No events match." : "Waiting for events. Chat with a bot, and its turns, model calls, and tools show here."}
@@ -357,6 +424,7 @@ function ConsoleIcon({ className, style }) {
 }
 
 export default function setup(app) {
-  app.nav({ label: "Console", path: "/", icon: ConsoleIcon });
+  // Docked at the right of every screen, so events show beside whatever the owner does. Full screen at /console.
+  app.nav({ label: "Console", path: "/", icon: ConsoleIcon, dock: true });
   app.route("/", ConsoleScreen);
 }
