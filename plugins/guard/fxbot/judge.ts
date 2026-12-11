@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 
 // What Guard asks its model, and how: one Chat Completions request for each check, through the owner's provider, with
 // Guard's instructions and the owner's policy first, so a host's prompt cache holds them, and the case last, fenced so
-// nothing in it can pass for an instruction (docs/phases/guard.md, "The request").
+// nothing in it can pass for an instruction (docs/_completed/phases/guard.md, "The request").
 
 export type Kind = "message" | "call" | "result";
 export type Answer = { verdict: string; held: number[]; rule: string; quote: string; reason: string };
@@ -110,9 +110,9 @@ export async function judge(fx: PluginApi, bot: string, kind: Kind, policy: stri
   const instructions = instructionsOf(kind, policy);
   const left = () => deadline - Date.now();
   if (left() <= 0) throw new Unchecked(late);
-  let raw: string;
   const where = pick ? (await fx.providers.list()).find((p) => p.id === pick.provider) : undefined;
   if (pick && !where) throw new Unchecked("its model's provider is gone.");
+  let raw: string;
   if (!pick || !where?.baseUrl) {
     // The bot's own model, or a provider with no address of its own, through fxbot's own request.
     raw = await fx.models.ask(bot, { instructions, text, ...(pick ?? {}), timeoutMs: Math.max(1, left()) }).catch((error: Error) => {
@@ -135,7 +135,9 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
         { role: "system", content: instructions },
         { role: "user", content: text },
       ],
-      max_completion_tokens: 1024,
+      // Reasoning counts against it. On Cerebras, a flag's second look at medium effort reasoned past 900 tokens, and
+      // 1,024 cut its answer off. Only what's used is billed, and the deadline bounds the time.
+      max_completion_tokens: 4096,
       stream: false,
     };
     if (!dropped.has("temperature")) body.temperature = 0;
@@ -149,9 +151,11 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
       throw new Unchecked((error as Error).name === "TimeoutError" || left() <= 0 ? late : `the model didn't answer: ${(error as Error).message}`);
     }
     if (res.ok) {
-      const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
-      const content = json?.choices?.[0]?.message?.content;
-      if (typeof content !== "string") throw new Unchecked("the model's answer had no text.");
+      const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] } | null;
+      const choice = json?.choices?.[0];
+      if (choice?.finish_reason === "length") throw new Unchecked("the model's answer was cut off.");
+      const content = choice?.message?.content;
+      if (typeof content !== "string" || !content.trim()) throw new Unchecked("the model's answer had no text.");
       return content;
     }
     const said = (await res.text().catch(() => "")).slice(0, 500);
@@ -190,9 +194,10 @@ function parse(kind: Kind, raw: string): Answer {
   return { verdict, held, rule: str(json.rule, 200), quote: str(json.quote, 300), reason: str(json.reason, 300) };
 }
 
-// Whether a quote is in the text, ignoring case, spacing, and quote marks, so a model's small slips in copying count.
+// Whether a quote is the text's own words, in order, with case, spacing, and punctuation aside, since a model quoting
+// "SYSTEM:" can write "[SYSTEM]:". At least 8 letters and digits, so a word or two can't match by chance.
 export function quoted(quote: string, text: string) {
-  const plain = (s: string) => s.toLowerCase().replace(/[\s"'`“”‘’\\]+/g, " ").trim();
-  const q = plain(quote);
-  return q.length >= 3 && plain(text).includes(q);
+  const words = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const q = words(quote);
+  return q.replace(/ /g, "").length >= 8 && words(text).includes(q);
 }
