@@ -54,7 +54,7 @@ The sources:
 
 ## When calls are refused
 
-A provider refuses calls past its rate limit with a 429, and the console shows each one in red, with the provider's message, such as Cerebras's "Tokens per minute limit exceeded". Every bot and plugin on one key shares its limit, so a burst of Guard's checks can slow a bot's turn, and the other way around:
+A provider refuses calls past its rate limit with a 429, and the console shows each one in red, with the provider's message, such as Cerebras's "Tokens per minute limit exceeded". Cerebras counts a call's whole output cap, and its prompt, as soon as the call starts, however few tokens it writes, so the limits meter drops faster than the tokens the calls show. Every bot and plugin on one key shares its limit, so a burst of Guard's checks can slow a bot's turn, and the other way around:
 
 - **A bot's model call** is tried again by fxbot, and its turn goes on.
 - **Guard** tries again after a quarter of a second, then twice as long each time, while its check's time allows. Past that, the check asks you, as one it couldn't make.

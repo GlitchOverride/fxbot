@@ -41,4 +41,4 @@ With the [console](/docs/how-to/watch-events-in-the-console/) added, each model 
 ## When it fails
 
 - **"Cerebras rejected this key (HTTP 401): it's wrong, or it was deleted."** Make another, and add it with the provider's **Replace key**.
-- **A chat stops with HTTP 429.** You've reached your plan's per-minute limit, which is lower on a free account. fxbot tries again by itself, and stops the turn after 5 minutes of nothing but refusals ([Providers](/docs/reference/providers/)).
+- **A chat stops with HTTP 429.** You've reached your plan's per-minute limit, which is lower on a free account. fxbot tries again by itself, and stops the turn after 5 minutes of nothing but refusals ([Providers](/docs/reference/providers/)). Cerebras counts each request's prompt and its whole output cap (`max_completion_tokens`) against the tokens a minute when the request starts, not only the tokens it writes, so many calls at once reach the limit sooner than their tokens add up to.
