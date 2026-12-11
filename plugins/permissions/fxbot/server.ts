@@ -108,7 +108,9 @@ export default async function setup(fx: PluginApi) {
     return { id: row.id, kind: row.kind, bot: row.bot, session: row.session, turn: row.turn, tool: row.tool, action, always, reason: row.reason, quote: row.quote, background: row.background, state: row.state };
   };
   const listeners = new Set<(ask: ReturnType<typeof shared>) => unknown>();
+  // A card made, answered, or ended: to the plugins listening for cards, and to fxbot's event stream, since 0.16.0.
   const tell = (row: Ask) => {
+    fx.emit?.("card", { bot: row.bot, session: row.session, kind: row.kind, tool: row.tool, state: row.state, reason: row.reason, background: row.background });
     for (const listener of listeners) void Promise.resolve().then(() => listener(shared(row))).catch((error) => fx.log(`A plugin listening for cards failed: ${error.message}`));
   };
 

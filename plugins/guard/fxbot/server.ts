@@ -146,7 +146,9 @@ export default async function setup(fx: PluginApi) {
   fx.on("instructions", (event) => void (on("results") && event.instructions.push(said.line)));
 
   // Each check that wasn't allowed. Watching, it's only written down.
+  // Each check is a row, and an event in fxbot's stream, for the console.
   function record(row: Row) {
+    fx.emit?.("check", { bot: row.bot, session: row.session || null, kind: row.kind, target: clip(row.target, 200), verdict: row.verdict, decided: row.decided, watched: watching(), ms: Math.round(row.ms ?? 0), reason: clip(row.reason ?? "", 300) });
     void fx.sql`insert into checks (bot, session, turn, kind, target, verdict, decided, watched, reason, quote, person, ms)
       values (${row.bot}, ${row.session ?? ""}, ${row.turn ?? ""}, ${row.kind}, ${row.target}, ${row.verdict}, ${row.decided}, ${watching()},
         ${clip(row.reason ?? "", 500)}, ${clip(row.quote ?? "", 200)}, ${row.person ?? ""}, ${Math.round(row.ms ?? 0)})`.catch((error: Error) => fx.log(`Couldn't record a check: ${error.message}`));
