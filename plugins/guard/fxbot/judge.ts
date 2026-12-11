@@ -128,6 +128,12 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
   refused.set(key, dropped);
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   let limited = 0;
+  // Reasoning counts against the cap. On Cerebras, a flag's second look at medium effort reasoned past 900 tokens, and
+  // 1,024 cut its answer off, so it asks for 4,096. Only what's used is billed, but Cerebras holds the whole cap against
+  // the key's tokens a minute from the moment a request starts: two checks of 2,228 tokens that wrote 344 and 709 were
+  // each charged 5,858 at 4,096. So a first look asks for 2,048, about three times the most one wrote on the owner's
+  // demo, and one cut off asks again at 4,096.
+  let cap = effort === "low" ? 2048 : 4096;
   for (let attempt = 0; attempt < 10; attempt++) {
     const body: Record<string, unknown> = {
       model: pick.model,
@@ -135,9 +141,7 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
         { role: "system", content: instructions },
         { role: "user", content: text },
       ],
-      // Reasoning counts against it. On Cerebras, a flag's second look at medium effort reasoned past 900 tokens, and
-      // 1,024 cut its answer off. Only what's used is billed, and the deadline bounds the time.
-      max_completion_tokens: 4096,
+      max_completion_tokens: cap,
       stream: false,
     };
     if (!dropped.has("temperature")) body.temperature = 0;
@@ -153,6 +157,10 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
     if (res.ok) {
       const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] } | null;
       const choice = json?.choices?.[0];
+      if (choice?.finish_reason === "length" && cap < 4096) {
+        cap = 4096;
+        continue;
+      }
       if (choice?.finish_reason === "length") throw new Unchecked("the model's answer was cut off.");
       const content = choice?.message?.content;
       if (typeof content !== "string" || !content.trim()) throw new Unchecked("the model's answer had no text.");
