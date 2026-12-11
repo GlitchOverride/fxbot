@@ -8,7 +8,7 @@ Add it from **Plugins**, where fxbot's list has it. It runs inside fxbot: read i
 
 fxbot makes events only while a plugin listens with the `event` hook, and this is that plugin. They come from libfx's own hooks, for every turn, step, model call, tool call, permission check, MCP call, and journal write of a bot's chats, and from plugins: their log lines, what they `fx.emit`, such as Guard's `check` and Permissions' `card`, and their model requests through `fx.models.ask` and `fx.providers.fetch`. A model call's end carries its usage and speed: output tokens a second from the reply's `time_info`, which Cerebras sends, and as they reached fxbot.
 
-The server keeps the newest 5,000 events in memory. The page asks for what's new each second, and keeps up to 5,000 too.
+The server keeps the newest 5,000 events in memory. The page asks for what's new each second, and keeps up to 5,000 too. Its button docks the screen at the right of every screen (`app.nav({ dock: true })`, fxbot 0.16.0), where each event takes two lines; full screen is `/console`.
 
 | Route | What it does |
 | --- | --- |

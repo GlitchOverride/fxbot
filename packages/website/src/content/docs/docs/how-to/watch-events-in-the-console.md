@@ -6,8 +6,10 @@ description: "Turn on developer mode: every event in fxbot as it happens, by sou
 The console is fxbot's developer mode: a screen, like a browser's dev tools, that shows every event as it happens. You see each turn, model call, and tool call of your bots, what plugins such as Guard and Permissions do, and how fast each model answers.
 
 1. Add **console** from **Plugins**, on **Browse**. It needs fxbot 0.16.0 or newer.
-2. Open **Console** from the icons at the bottom of the sidebar.
-3. Talk with a bot. Its events show as they happen, newest at the bottom.
+2. Press **Console**, among the icons at the bottom of the sidebar. It opens docked at the right of every screen, and stays there as you chat and move around. Press it again, or **Close**, to close it.
+3. Talk with a bot. Its events show beside the chat as they happen, newest at the bottom.
+
+Drag the console's left edge to make it wider. **Open full screen** gives it the whole page, at `/console`. On a phone, it opens over the screen.
 
 While the console isn't added, fxbot makes no events at all. Remove it, or switch it off in **Plugins**, to turn developer mode off.
 
