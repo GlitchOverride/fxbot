@@ -127,8 +127,8 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
   const dropped = refused.get(key) ?? new Set<string>();
   refused.set(key, dropped);
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
-  let limited = false;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  let limited = 0;
+  for (let attempt = 0; attempt < 10; attempt++) {
     const body: Record<string, unknown> = {
       model: pick.model,
       messages: [
@@ -143,7 +143,7 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
     if (!dropped.has("temperature")) body.temperature = 0;
     if (!dropped.has("reasoning_effort")) body.reasoning_effort = effort;
     if (!dropped.has("response_format")) body.response_format = { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: schema(kind) } };
-    if (left() <= 0) throw new Unchecked(limited ? "the provider refused it for its rate limit." : late, limited);
+    if (left() <= 0) throw new Unchecked(limited ? "the provider refused it for its rate limit." : late, limited > 0);
     let res: Response;
     try {
       res = await fx.providers.fetch(pick.provider, url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(Math.max(1, left())) });
@@ -159,10 +159,15 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
       return content;
     }
     const said = (await res.text().catch(() => "")).slice(0, 500);
+    // A refusal for rate: again after a quarter of a second, then twice as long each time, with a little jitter, or as
+    // long as its Retry-After says, while the check's time allows. Cerebras refuses in a burst, for a moment, and sends
+    // no Retry-After.
     if (res.status === 429) {
-      if (limited) throw new Unchecked("the provider refused it for its rate limit.", true);
-      limited = true;
-      await new Promise((done) => setTimeout(done, Math.min(500, Math.max(0, left()))));
+      const after = Number(res.headers.get("retry-after")) * 1000;
+      const wait = (after > 0 ? after : 250 * 2 ** limited) + Math.random() * 100;
+      limited++;
+      if (wait >= left() - 150) throw new Unchecked("the provider refused it for its rate limit.", true);
+      await new Promise((done) => setTimeout(done, wait));
       continue;
     }
     // A model that refuses a field: leave it out from now on, and ask again.

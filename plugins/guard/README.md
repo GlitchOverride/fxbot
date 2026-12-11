@@ -62,7 +62,7 @@ One Chat Completions request for each check, through the provider picked on the 
 - **First,** Guard's instructions and the policy, the same for every check, so a host's prompt cache can keep them: about 1,000 tokens.
 - **Then the case,** each part between a fresh random `<<data …>>` and `<<end …>>` pair, with lines that look like a role, such as `system:`, escaped.
 - `temperature` 0, `reasoning_effort` `low`, or `medium` for a flag's second look, `max_completion_tokens` 4,096, since reasoning counts against it and a flag's second look can reason past 900 tokens, and a strict `json_schema`: `{ verdict, held, rule, quote, reason }`. A model that refuses one of those three with a 400 gets it left out from then on.
-- A 429 tries once more after half a second. A second is a failed check, written down as the provider's limit.
+- A 429 tries again after a quarter of a second, then twice as long each time, or as long as its `Retry-After` says, while the check's time allows. Past that, it's a failed check, written down as the provider's limit.
 - With no model picked, or a provider with no address of its own, the check goes through fxbot's own request (`fx.models.ask`) on each bot's model.
 
 ## The policy
