@@ -73,6 +73,8 @@ The tab shows it, in plain words: what's blocked whoever asks, what asks unless 
 
 With `watch` on, Guard writes down what it would do, and changes nothing: no call, result, or message is held, and no card shows.
 
+On fxbot 0.16.0 and newer, each check is also a `check` event in fxbot's event stream, with its `kind`, `target`, `verdict`, what `decided` it, `watched`, `ms`, and `reason`, and each request to its model a `model.request`, with its tokens and the server's speed. The [console](../console/) shows them, from `plugin.guard`.
+
 ## Settings
 
 | Setting | What it is | Default |

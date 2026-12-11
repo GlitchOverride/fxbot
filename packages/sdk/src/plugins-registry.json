@@ -97,6 +97,13 @@
       "docs": "/docs/how-to/guard-your-bots/"
     },
     {
+      "name": "console",
+      "description": "Developer mode: every event in fxbot as it happens, by source, with each model's tokens a second as its server timed them.",
+      "repo": "iammrduncan/fxbot",
+      "path": "plugins/console",
+      "docs": "/docs/how-to/watch-events-in-the-console/"
+    },
+    {
       "name": "pages",
       "description": "Bots write reports, guides, and plans to read outside the chat, kept in the library with every version.",
       "repo": "iammrduncan/fxbot",

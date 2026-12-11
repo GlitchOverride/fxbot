@@ -111,7 +111,8 @@ export default async function setup(fx: PluginApi) {
 | `fx.models.ask(bot, { instructions, text, provider?, model?, timeoutMs? })` | One tool-free request, on the bot's provider and model unless `provider` and `model` name others. It answers the text, and throws on a failure or after `timeoutMs`, 60 seconds by default. Keys stay on the server. Since 0.6.0. |
 | `fx.memories.remove(bot, id)` | Deletes one of the bot's memories. A missing one throws with status 404. Since 0.5.0. |
 | `fx.machine` | In an install made by `setup.sh`, the machine's `fxbot` command, for a job only root can do; `null` in a checkout. `ask("computer")` asks it to set up the computer plugin's engine, and `status("computer")` says how that went: `{ state, error? }`, with `state` `asked`, `working`, `done`, or `failed`, or `null` when nothing asked. Since 0.15.0, `ask("computer-exit", exit)` asks it to set the computers' exit, where `exit` is `{ way: "wireguard", config, dns? }` with a WireGuard file's text, `{ way: "tailscale", node, loginServer?, dns? }`, `{ way: "isolated", dns? }`, `{ way: "off" }`, or `{ way: "show" }`, and `status("computer-exit")` adds `said`, the last lines it printed, as it goes, and `at`, when it ended. An fxbot before 0.15.0 throws for `computer-exit`. These two are its only jobs. |
-| `fx.log(...parts)` | A line in its log, which its tab in **Settings** shows |
+| `fx.log(...parts)` | A line in its log, which its tab in **Settings** shows, and since 0.16.0 an event in the [event stream](#the-event-stream) |
+| `fx.emit(type, data?)` | Puts an event in the [event stream](#the-event-stream), from `plugin.<name>`: `type` is up to 64 letters, digits, `.`, `_`, or `-`, and `data` an object of up to 16 KiB as JSON, whose `bot` and `session`, if it names them, are the event's. Nothing happens while no plugin listens. Since 0.16.0. |
 | `fx.signal` | An `AbortSignal` that aborts when the plugin unloads |
 
 Setup gets 10 seconds. A setup that throws or runs late leaves the plugin added but off, with its error on its row. fxbot starts either way. Turns can start only after fxbot has: not from setup itself.
@@ -133,14 +134,29 @@ Handlers run in the order the plugins were added, and change the event's fields 
 | `dependents` | A plugin that needs this one was added, updated, or removed. Not as fxbot starts, when one that needs this one can start after it: read `fx.dependents()` again for its `api` | `dependents`, as `fx.dependents()` gives them | Observe |
 | `bot.export` | A bot is moving to another fxbot, as its file is made. It reaches every running plugin, whichever bots it's on for. Since 0.15.0. | `bot`, `parts` | Add the plugin's parts for the bot to `parts`, by name. See [Moving a bot](#moving-a-bot). |
 | `bot.import` | A bot arrived from another fxbot with this plugin's parts, or its file is previewed. It reaches the plugin whichever bots it's on for. Since 0.15.0. | `bot`, `parts`, `memories`, `messages`, `preview`, `problems`, `notes` | Replace what the plugin holds for the bot with its parts, or in a preview, say what would stop it. See [Moving a bot](#moving-a-bot). |
+| `event` | Each event in fxbot's stream, as it happens. A bot's events reach only the plugins on for it. Since 0.16.0. | `id`, `at`, `source`, `type`, `bot`, `session`, `data`. See [The event stream](#the-event-stream). | Observe |
 
 - `message`, `instructions`, `tool.before`, and `tool.after` handlers get 5 seconds each. One that throws or runs late is logged and skipped, except `tool.before`, where it blocks the call. A check that needs longer answers a `wait`.
-- `turn.start` and `turn.end` run beside the turn, and never hold it up.
+- `turn.start` and `turn.end` run beside the turn, and never hold it up. So does `event`, whose handlers are called as each event happens, and mustn't change it.
 - `from` is the plugin that sent the message, when one did.
 - `asked`, since 0.7.0, is the owner's words a plugin's message carried on, as `send` was given them, when it had any. The plugin that sent them vouches they're the owner's.
 - A message that joins a running turn runs the `message` hook as ever, and has no `turn.start` or `turn.end` of its own: those are the running turn's. See [Turns](#turns).
 - A message that a `message` hook handled answers `send` with `{ messageId, sessionId, handled: true }`.
 - `{ startOver: { ask } }`, since 0.5.0, starts the bot's own chat over before the message runs: the bot's model summarizes the chat, answering `ask`, up to 16 KiB of text, and the bot starts a new chat from that summary, as a provider switch does. The message then goes to the new chat as the owner's. It applies only to the bot's own chat, only to a chat with messages, and only once for a message: a retry of one that went through doesn't start over again. The other plugins' hooks still run, and the first `startOver` counts. A message left with no text and no files answers `handled: true`. A summary that fails fails the send, with 502, and nothing moves. fxbot's own `/fresh` takes the same path since 0.10.0, before the hooks run, and a hook's `startOver` then doesn't count.
+
+### The event stream
+
+fxbot's events come from libfx's own hooks for every chat, and from plugins. fxbot makes them only while a plugin listens with `event`, such as the [console](/docs/how-to/watch-events-in-the-console/): with none, each returns at once. `id` counts from 1 at each start of fxbot, and `at` is milliseconds since the epoch.
+
+| `source` | Its `type`s |
+| --- | --- |
+| `turn`, `step`, `model`, `tool`, `permission`, `wait`, `mcp`, `delegation`, `journal` | libfx's, named by their first part, such as `turn.start`, `model.end`, and `tool.end`, with libfx's fields in `data`, and `turn`, the turn's id |
+| `plugin.<name>` | `log`, with its `line`; what the plugin `emit`s; libfx's for its `fx.models.ask`; and for each `fx.providers.fetch`, `model.request` when the body names a `model`, or `request` |
+
+- **`model.end`** adds `model`, `ms`, `firstMs` (to the first output), `timeInfo`, and `speed: { server, wall }`: output tokens a second as the provider's server timed them, the completion tokens over the reply's `time_info.completion_time`, which Cerebras sends, or null; and as they reached fxbot, from the first output to the end. A plugin's `model.request` carries the same, with `provider`, `path`, `status`, and the reply's `usage`.
+- **`turn.end` and `tool.end`** add `ms`. `model.start` lists its `tools` by name.
+- **No content:** events carry ids, names, timings, and counts, not what was said, a tool's input, or its result.
+- An event a listener makes as it hears one, such as a log line, isn't heard again.
 
 ### Moving a bot
 

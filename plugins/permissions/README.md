@@ -50,6 +50,10 @@ A card closes when the owner writes in that chat, when the turn ends, or when th
 
 A value outside its range means its default, with a line in the plugin's log.
 
+## Events
+
+On fxbot 0.16.0 and newer, each card made, answered, or ended is a `card` event in fxbot's event stream, with its `bot`, `session`, `kind`, `tool`, `state`, `reason`, and `background`. The [console](../console/) shows them, from `plugin.permissions`.
+
 ## For other plugins
 
 Since 0.2.0, permissions offers its cards to other plugins, such as a chat app's, which name it under `needs` and read it with `fx.need("permissions")`:

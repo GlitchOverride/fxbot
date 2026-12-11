@@ -32,6 +32,8 @@ fxbot lists the models from Cerebras's own list, with each one's context window,
 
 Cerebras suits [Guard](/docs/how-to/guard-your-bots/), whose checks need a fast model: pick it under **Model** on Guard's tab. Use Pay as You Go, since a busy turn's checks go past the free trial's 5 requests a minute.
 
+With the [console](/docs/how-to/watch-events-in-the-console/) added, each model call on Cerebras shows its tokens a second as Cerebras's server timed them, from the `time_info` its answers carry, beside the speed fxbot saw.
+
 ## Quirks
 
 - **Cerebras doesn't take the `developer` role,** the name OpenAI's API now gives a model's instructions, and answers HTTP 400, "Unknown message role: developer". fxbot's chats and Guard send `system`, which it takes, so this matters only to your own code.
