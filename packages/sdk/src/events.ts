@@ -27,8 +27,10 @@ function speed(output: number | undefined, served: Served | undefined, wall: num
 }
 
 // A reply, read as it passes for its id, usage, and time_info, from a Chat Completions or Responses body, streamed or
-// whole. The body is the same bytes. `done` runs when it has all been read.
-function read(response: Response, done: (served: Served, firstAt: number | undefined) => void) {
+// whole. The body is the same bytes. `found` runs as soon as a chunk with usage or time_info passes, before the agent
+// reads it: libfx ends a model call at the stream's last event, which over a real connection can be before the body
+// closes, or it stops reading there. `done` runs when it has all been read.
+function read(response: Response, done: (served: Served, firstAt: number | undefined) => void, found?: (served: Served) => void) {
   if (!response.body) return (done({ at: Date.now() }, undefined), response);
   const streamed = (response.headers.get("content-type") ?? "").includes("event-stream");
   const decoder = new TextDecoder();
@@ -44,6 +46,7 @@ function read(response: Response, done: (served: Served, firstAt: number | undef
       const usage = json?.usage ?? json?.response?.usage;
       if (usage && typeof usage === "object") served.usage = usage;
       if (json?.time_info && typeof json.time_info === "object") served.timeInfo = json.time_info;
+      if (served.usage || served.timeInfo) (served.at = Date.now()), found?.(served);
     } catch {}
   };
   const lines = (text: string, end: boolean) => {
@@ -54,17 +57,17 @@ function read(response: Response, done: (served: Served, firstAt: number | undef
   const body = response.body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
-        controller.enqueue(chunk);
         firstAt ??= Date.now();
         const text = decoder.decode(chunk, { stream: true });
         if (streamed) lines(text, false);
         else if (whole.length < 4_000_000) whole += text;
+        controller.enqueue(chunk);
       },
       flush() {
         const rest = decoder.decode();
         if (streamed) lines(rest + "\n", true);
         else look(whole + rest);
-        served.at = Date.now();
+        served.at ||= Date.now();
         done(served, firstAt);
       },
     }),
@@ -160,10 +163,16 @@ export function createEvents(whose: (session: string) => string | undefined) {
         const session = sessionOf(new Headers(init?.headers));
         const response = await fetch(input, init);
         if (!response.ok) return response;
-        return read(response, (said) => {
-          if (said.id) keep(served, `g:${said.id}`, said);
-          if (session) keep(served, `s:${session}`, said);
-        });
+        // Kept when its usage or time_info passes, so the model call's end finds it. Not again when the body closes,
+        // which can be after that end, so a later call in the session never takes it.
+        return read(
+          response,
+          () => {},
+          (said) => {
+            if (said.id) keep(served, `g:${said.id}`, said);
+            if (session) keep(served, `s:${session}`, said);
+          },
+        );
       };
     },
     // A plugin's own request to a provider, through fx.providers.fetch: an event of its own when it's done, a
