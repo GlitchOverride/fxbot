@@ -1,0 +1,5 @@
+{
+  "name": "@fxbot/plugin-console",
+  "private": true,
+  "type": "module"
+}

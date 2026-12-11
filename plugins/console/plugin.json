@@ -1,0 +1,13 @@
+{
+  "name": "console",
+  "version": "0.1.0",
+  "description": "Developer mode: every event in fxbot as it happens, by source, with each model's tokens a second as its server timed them.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "sh.fxbot": {
+      "minFxbot": "0.16.0",
+      "server": "./fxbot/server.ts",
+      "page": "./fxbot/page.js"
+    }
+  }
+}
