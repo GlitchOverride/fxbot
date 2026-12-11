@@ -53,7 +53,7 @@ A plugin, **console**, with the smallest seam in core ([Core or plugin](../../..
 - [x] The console shows events live, picked by source, filtered, paused, cleared, and opened, with the speeds by source, bot, and model, in light and dark.
 - [x] Guard's checks and Permissions' cards are events.
 - [x] Docs: the how-to, the plugin API reference, the plugin's README, the changelog, fxbot's list.
-- [ ] On the owner's Cerebras demo: a bot's turn and a Guard check show the server's speed. (Human runs these; see the build notes.)
+- [x] On the owner's Cerebras demo: a bot's turn and a Guard check show the server's speed. (Human runs these; see the build notes.)
 
 ## 5. Decisions
 
@@ -71,5 +71,14 @@ Made in the build, since the owner asked for it built at once:
 - **Checked** with a throwaway fxbot on a mock model that answers as Cerebras does, its usage and `time_info` at 2,000 tokens a second, the console, and a check-only plugin: 21 checks passed. Each of 4 bot model calls had `speed.server` 2,000, the model, its ms and first output; a slowly streamed one had a wall speed of 145 tokens a second; tool and turn events had their ms; the plugin's `fx.providers.fetch` was a `model.request` from `plugin.probe` with the server's 2,000, and its `fx.models.ask` a `model.end` for the bot with the same; `fx.emit` and `fx.log` were events; a bad type was refused; `?after=` answered only what's newer; and the screen showed events and speeds in headless Chromium, light and dark, with one source picked showing only its events. That's the wiring: no real provider ran.
 - **On the owner's demo fxbot,** with Cerebras and `inkling-2-small` for Guard and three bots, the console loaded and listened. A real turn's numbers are for the owner's first chat there.
 - **The first real call lost Cerebras's `time_info`.** On the demo, a bot's turn on `inkling-2-small` gave its wall speed (1,119 tokens a second, 150 out, 541 ms to the first) but no server speed. The reader kept what a reply said of itself only when its body closed, and over a real connection libfx ends the model call at the stream's last event, before that. The mock closed its body with `[DONE]`, so the console's first checks passed. Now a streamed reply's usage and `time_info` are kept as their chunk passes, before libfx reads it. The mock got `late:<ms>`, which holds the body open after `[DONE]`: on the old code a 400 ms close lost `time_info`, and on the new it carries it, with the server's 2,000 tokens a second. Cerebras's own SDK types put `time_info` on streamed chunks.
+- **On the owner's demo after the fix, with `inkling-2-small` on Cerebras:**
+
+  | Source | Tokens out (reasoning) | Server tok/s | Wall tok/s | Time | First output |
+  | --- | --- | --- | --- | --- | --- |
+  | A bot's turn (`model`) | 753 (387) | 893.7 | 904 | 1,294 ms | 461 ms |
+  | Guard's requests, 4 (`plugin.guard`) | 103 to 1,365 (43 to 1,242) | 1,115 to 1,201 | 315 to 1,013 | 320 to 1,347 ms | (whole replies) |
+  | Permissions' summary (`plugin.permissions`) | 104 (64) | 1,200.2 | 1,386.7 | 214 ms | 139 ms |
+
+  The bot's turn read 52,652 tokens, 51,200 of them from the cache. Guard's requests took whole replies, so their wall speed counts the wait for the first token too. One check that asked the owner took 1,921 ms in all: its first look took 569 ms, and its second look 1,347 ms, with 1,242 reasoning tokens.
 - **Docked at the right of every screen,** at the owner's word the same day: "console needs to show to the right of everything, so I can see events while interacting." The app's beside panel shows only next to a bot's chat, and a link replaces what's in it, so the page API got the smallest place for it: `app.nav({ dock: true })`, whose button opens and closes the plugin's screen in a panel at the right of every screen (packages/ui/src/dock.tsx), kept open across screens and reloads, resizable, with **Open full screen** and **Close**, and a sheet on a phone. Docked, the console's events and speeds take two lines each. Checked in headless Chromium with the mock: 12 checks passed, beside a chat as a reply streamed, on Settings, after a reload, full screen, closed, and on a phone. The sheet needed `w-full!`: the sheet's own `data-[side=right]:w-3/4` outranks `w-full`, which also leaves the beside panel at three quarters of a phone's width, not the whole screen its comment says.
 - **Size:** about 320 lines in core, events.ts and its wiring, and 390 in the plugin.
