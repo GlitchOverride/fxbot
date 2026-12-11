@@ -342,7 +342,7 @@ export async function createProviders({ store, secretKey, durability, vercelClie
     return events ? { ...reached, hooks: events.hooks() } : reached;
   }
   async function optionsOf(record: ProviderRecord): Promise<Record<string, unknown>> {
-    const send = (via: Fetch) => (events ? events.served(forBots(via, toolsFor)) : forBots(via, toolsFor));
+    const send = (via: Fetch) => (events ? events.served(forBots(via, toolsFor), record.name) : forBots(via, toolsFor));
     if (record.kind === "chatgpt" || record.kind === "grok")
       return {
         provider: record.kind === "chatgpt" ? "codex" : "grok",

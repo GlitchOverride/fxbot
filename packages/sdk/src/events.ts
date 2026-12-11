@@ -8,8 +8,28 @@ import { sessionOf } from "./bot-tools.ts";
 
 type Fetch = typeof fetch;
 type From = { source: string; bot?: string };
-// What a reply said of itself: its id, its usage, and Cerebras's `time_info`, in seconds.
-type Served = { at: number; id?: string; usage?: Record<string, unknown>; timeInfo?: Record<string, unknown> };
+// What a reply said of itself: its id, its usage, and Cerebras's `time_info`, in seconds; the provider's rate limits,
+// from its `x-ratelimit-*` headers; and, for a refusal, its message.
+type Served = { at: number; id?: string; usage?: Record<string, unknown>; timeInfo?: Record<string, unknown>; limits?: Record<string, string>; error?: string; provider?: string };
+
+// A provider's rate limits as its headers say them, without `x-ratelimit-`, such as `remaining-tokens-minute`.
+function limitsOf(headers: Headers) {
+  const limits: Record<string, string> = {};
+  headers.forEach((value, name) => {
+    if (name.startsWith("x-ratelimit-") && Object.keys(limits).length < 16) limits[name.slice(12, 60)] = value.slice(0, 40);
+  });
+  return Object.keys(limits).length ? limits : undefined;
+}
+
+// A refusal's message: an OpenAI-style `error.message`, Cerebras's `message`, or the text.
+function messageOf(text: string) {
+  try {
+    const json = JSON.parse(text);
+    const said = json?.error?.message ?? json?.message ?? (typeof json?.error === "string" ? json.error : undefined);
+    if (typeof said === "string") return said.slice(0, 300);
+  } catch {}
+  return text.trim().slice(0, 300) || undefined;
+}
 
 const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -34,7 +54,7 @@ function read(response: Response, done: (served: Served, firstAt: number | undef
   if (!response.body) return (done({ at: Date.now() }, undefined), response);
   const streamed = (response.headers.get("content-type") ?? "").includes("event-stream");
   const decoder = new TextDecoder();
-  const served: Served = { at: 0 };
+  const served: Served = { at: 0, limits: limitsOf(response.headers) };
   let carry = "";
   let whole = "";
   let firstAt: number | undefined;
@@ -67,6 +87,7 @@ function read(response: Response, done: (served: Served, firstAt: number | undef
         const rest = decoder.decode();
         if (streamed) lines(rest + "\n", true);
         else look(whole + rest);
+        if (!response.ok) served.error = messageOf(whole + rest);
         served.at ||= Date.now();
         done(served, firstAt);
       },
@@ -138,6 +159,9 @@ export function createEvents(whose: (session: string) => string | undefined) {
           firstMs: firstAt !== undefined && ms !== undefined ? firstAt - (at - ms) : undefined,
           timeInfo: said?.timeInfo ?? null,
           speed: speed(event.data.usage?.outputTokens ?? undefined, said, firstAt !== undefined ? at - firstAt : undefined),
+          ...(said?.provider ? { provider: said.provider } : {}),
+          ...(said?.limits ? { limits: said.limits } : {}),
+          ...(said?.error ? { message: said.error } : {}),
         });
       }
     }
@@ -157,18 +181,20 @@ export function createEvents(whose: (session: string) => string | undefined) {
     // libfx's hooks for an agent or an engine, its events from `from` when a plugin asked.
     hooks: (from?: From): FxHooks => ({ onEvent: (event) => fromLibfx(event, from), onError: () => {} }),
     // An agent's fetch, whose replies are read for what the server says of each model call, for its model.end.
-    served(fetch: Fetch): Fetch {
+    served(fetch: Fetch, provider?: string): Fetch {
       return async (input, init) => {
         if (!deliver || !listening()) return fetch(input, init);
         const session = sessionOf(new Headers(init?.headers));
         const response = await fetch(input, init);
-        if (!response.ok) return response;
+        // A refusal, such as a 429, is read whole before the agent's model call ends, so its message reaches that end.
+        if (!response.ok) return read(response, (said) => session && keep(served, `s:${session}`, Object.assign(said, { provider })));
         // Kept when its usage or time_info passes, so the model call's end finds it. Not again when the body closes,
         // which can be after that end, so a later call in the session never takes it.
         return read(
           response,
           () => {},
           (said) => {
+            said.provider = provider;
             if (said.id) keep(served, `g:${said.id}`, said);
             if (session) keep(served, `s:${session}`, said);
           },
@@ -209,6 +235,8 @@ export function createEvents(whose: (session: string) => string | undefined) {
               usage: said.usage ?? null,
               timeInfo: said.timeInfo ?? null,
               speed: speed(output, said, streamed && firstAt ? said.at - firstAt : said.at - at),
+              ...(said.limits ? { limits: said.limits } : {}),
+              ...(said.error ? { message: said.error } : {}),
             },
           });
         });
