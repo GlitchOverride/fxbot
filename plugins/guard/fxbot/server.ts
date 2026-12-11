@@ -5,7 +5,7 @@ import { defaultPolicy, fence, flagged, judge, quoted, Unchecked, type Answer, t
 // Guard: a fast model checks what people other than the owner say before a bot reads it, each risky tool call before it
 // runs, and each tool result before the bot reads it. Under it, limits in code hold whatever the model decides: a turn
 // that read an injection can't act alone, a turn someone else steers can't reach private addresses or run for hours,
-// and a person who keeps trying is left alone. A seatbelt, not a wall (docs/phases/guard.md).
+// and a person who keeps trying is left alone. A seatbelt, not a wall (docs/_completed/phases/guard.md).
 
 // `asked` is the owner's own words a plugin's message carries on, such as the task a subagent was given.
 type Turn = { bot: string; session: string; owner: boolean; from?: string; text: string; asked: string; taint: string; calls: number; blocks: number };

@@ -3,7 +3,7 @@ title: "Cerebras"
 description: "Cerebras serves open models very fast, on chips of its own. Add it to fxbot with a key from its cloud console."
 ---
 
-Cerebras serves open models, such as OpenAI's gpt-oss, very fast, on chips of its own. A free account has lower per-minute limits than a paid one. [Its pricing](https://www.cerebras.ai/pricing) says what each plan costs.
+Cerebras serves open models, such as OpenAI's gpt-oss, very fast, on chips of its own. [Its pricing](https://www.cerebras.ai/pricing) says what each plan costs. The free trial allows 5 requests a minute, and Pay as You Go 1,000, by [its rate limits](https://inference-docs.cerebras.ai/support/rate-limits).
 
 ## Make a key
 
@@ -28,9 +28,13 @@ Cerebras's address is `https://api.cerebras.ai/v1`. fxbot fills it in.
 
 fxbot lists the models from Cerebras's own list, with each one's context window, tool use, and images from [models.dev](https://models.dev), where models.dev knows the model. A model models.dev doesn't know still lists, without them.
 
+## For Guard
+
+Cerebras suits [Guard](/docs/how-to/guard-your-bots/), whose checks need a fast model: pick it under **Model** on Guard's tab. Use Pay as You Go, since a busy turn's checks go past the free trial's 5 requests a minute.
+
 ## Quirks
 
-- **Cerebras doesn't take the `developer` role,** the name OpenAI's API now gives a model's instructions, in place of `system`. If libfx, which runs fxbot's chats, sends instructions that way, a chat fails. This is what the research for this page found: pi, another agent app, marks Cerebras so. fxbot hasn't run Cerebras with a real key yet.
+- **Cerebras doesn't take the `developer` role,** the name OpenAI's API now gives a model's instructions, and answers HTTP 400, "Unknown message role: developer". fxbot's chats and Guard send `system`, which it takes, so this matters only to your own code.
 
 ## When it fails
 
