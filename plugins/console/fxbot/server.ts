@@ -26,6 +26,7 @@ export default function setup(fx: PluginApi) {
       else high = mid;
     }
     const events = kept.slice(low, low + 1000);
-    return Response.json({ run, events, last: events.at(-1)?.id ?? after, kept: kept.length });
+    // `now`, the server's clock, which the page's last minute runs by, since a phone's can be off.
+    return Response.json({ run, events, last: events.at(-1)?.id ?? after, kept: kept.length, now: Date.now() });
   });
 }
