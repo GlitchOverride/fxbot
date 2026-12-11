@@ -10,6 +10,7 @@ import { createPast } from "./past.ts";
 import { createMove, type MoveProgress } from "./move.ts";
 import { began } from "./move-sessions.ts";
 import type { PluginMachine } from "./plugin-api.ts";
+import { createEvents } from "./events.ts";
 import { createPlugins } from "./plugins.ts";
 import { createCatalog } from "./catalog.ts";
 import { createProviders } from "./providers.ts";
@@ -201,7 +202,15 @@ export async function createFxbot(options: FxbotOptions) {
   const started = () => ready || fail(400, "fxbot is still starting. Start turns after setup.");
   // Before the plugins, which bring entries of their own to it as they load.
   const catalog = createCatalog({ url: `${lists}/providers-registry.json`, fetch, sync: options.syncRegistry !== false });
+  // fxbot's event stream, for the plugins that listen: libfx's events name their session, and fxbot its bot, once it
+  // knows the session.
+  const events = createEvents((session) => {
+    const known = sessionBots.get(session);
+    if (!known) void botOf(session).catch(() => {});
+    return known?.bot;
+  });
   const packages = await createPlugins({
+    events,
     store,
     hold: holding,
     databaseUrl,
@@ -225,7 +234,7 @@ export async function createFxbot(options: FxbotOptions) {
       // The providers come after the plugins, so these answer once fxbot has started.
       providers: {
         list: async () => (started(), providers.forPlugins()),
-        fetch: async (id, url, init) => (started(), providers.request(id, url, init)),
+        fetch: async (id, url, init, plugin) => (started(), providers.request(id, url, init, plugin)),
         socket: async (id, url, protocols) => (started(), providers.socket(id, url, protocols)),
         bring: (plugin, entries) => catalog.bring(plugin, entries),
         drop: (plugin) => catalog.drop(plugin),
@@ -245,11 +254,12 @@ export async function createFxbot(options: FxbotOptions) {
       },
       // One tool-free request, on the bot's provider and model, or the ones named.
       models: {
-        async ask(bot, { instructions, text, provider, model, timeoutMs = 60_000 }) {
+        async ask(bot, { instructions, text, provider, model, timeoutMs = 60_000 }, plugin) {
           started();
           const profile = await get(bot);
           const record = await providers.get(provider ?? profile.provider);
-          return summarize(await providers.options(record), model ?? (provider ? record.model : await modelFor(profile)), [instructions], text, undefined, undefined, timeoutMs);
+          const options = { ...(await providers.options(record)), hooks: events.hooks({ source: `plugin.${plugin}`, bot }) };
+          return summarize(options, model ?? (provider ? record.model : await modelFor(profile)), [instructions], text, undefined, undefined, timeoutMs);
         },
       },
       machine: options.machine ?? null,
@@ -409,7 +419,7 @@ export async function createFxbot(options: FxbotOptions) {
       changed: new Map([...memories.view(reach), ...history.view(reach.reads.map((r) => r.name))]),
     };
   }
-  const providers = await createProviders({ store, secretKey: key, durability: sessions.durability, vercelClientId, hfClientId: options.hfClientId, catalog, fetch, tools: await toolsNow(), toolsFor });
+  const providers = await createProviders({ store, secretKey: key, durability: sessions.durability, vercelClientId, hfClientId: options.hfClientId, catalog, fetch, tools: await toolsNow(), toolsFor, events });
   const past = createPast({ store, providers });
   // What waits on a session: for its turns to end, or for the owner's turn there to.
   const waiters = new Map<string, Set<() => void>>();

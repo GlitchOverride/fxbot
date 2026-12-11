@@ -7,6 +7,7 @@ import type { FxAgentHostTool, FxAgentTool } from "libfx";
 import postgres, { type Sql } from "postgres";
 import type { Dependent, Hook, HookEvents, PluginApi, PluginRoute, PluginSocket, PluginSocketHandler, PluginTool } from "./plugin-api.ts";
 import type { RepoFiles } from "./archive.ts";
+import type { Events } from "./events.ts";
 import { fitSaid, unfit, type PluginBreak } from "./plugin-fit.ts";
 import { createSecrets } from "./secrets.ts";
 import { parseSkill, skillProblem, type CarriedSkill, type Row } from "./skills.ts";
@@ -210,7 +211,9 @@ export type PluginHost = {
   bots: Omit<PluginApi["bots"], "on">;
   /** A bot that moved to another fxbot, which every plugin sees as off (move.ts). */
   away(bot: string): boolean;
-  providers: PluginApi["providers"] & {
+  // A plugin's own request, named for it in the event stream.
+  providers: Omit<PluginApi["providers"], "fetch"> & {
+    fetch(id: string, url: string, init: RequestInit | undefined, plugin: string): Promise<Response>;
     /** A plugin's catalog entries, in place of those it brought before: answers the ids left out. */
     bring(plugin: string, entries: unknown[]): string[];
     drop(plugin: string): void;
@@ -220,7 +223,7 @@ export type PluginHost = {
   library: PluginApi["library"];
   skills: Pick<PluginApi["skills"], "files">;
   memories: PluginApi["memories"];
-  models: PluginApi["models"];
+  models: { ask(bot: string, request: Parameters<PluginApi["models"]["ask"]>[1], plugin: string): Promise<string> };
   machine: PluginApi["machine"];
   localUrl: string;
   chats: {
@@ -267,6 +270,8 @@ export async function createPlugins(options: {
   // The chat a session is, as a tool's `offered` takes it, and whether its bot is private. Undefined for a session no
   // bot has.
   chatOf: (sessionId: string) => Promise<{ chat: string; private: boolean } | undefined>;
+  /** fxbot's event stream (events.ts), which reaches the plugins with an `event` hook. */
+  events?: Events;
 }) {
   const { store, databaseUrl, secretKey, dataDir, archives, dirs, taken, onChange, host, listedOwner, listedDocs, version, breaks } = options;
   // Settings, secret or not, are sealed together, as an MCP server's header values are.
@@ -288,6 +293,7 @@ export async function createPlugins(options: {
     plugin.log.push(`${new Date().toISOString()} ${line}`);
     if (plugin.log.length > 100) plugin.log.shift();
     console.log(`[plugin ${plugin.record.name}] ${line}`);
+    options.events?.emit({ source: `plugin.${plugin.record.name}`, type: "log", bot: null, session: null, data: { line } });
   }
   const report = (plugin: Package, what: string, error: unknown) => write(plugin, `${what} failed: ${said(error)}`);
 
@@ -296,6 +302,31 @@ export async function createPlugins(options: {
   // A bot that moved to another fxbot is off for every plugin.
   const applies = (plugin: Package, bot: string) => Boolean(plugin.loaded && plugin.record.enabled && switches.reaches(plugin.record.id, plugin.record.bots, bot) && !host.away(bot));
   const hooked = (event: keyof HookEvents) => [...plugins.values()].some((p) => p.loaded?.hooks.get(event)?.length);
+
+  // fxbot's event stream reaches each plugin with an `event` hook that runs and is on for the event's bot. An event a
+  // listener makes as it hears one, such as a log line, isn't heard again.
+  let hearing = false;
+  options.events?.attach({
+    listening: () => hooked("event"),
+    deliver(event) {
+      if (hearing) return;
+      hearing = true;
+      try {
+        for (const plugin of plugins.values()) {
+          if (!plugin.loaded || !plugin.record.enabled || (event.bot && !applies(plugin, event.bot))) continue;
+          for (const handler of plugin.loaded.hooks.get("event") ?? [])
+            try {
+              const answer = handler(event);
+              if (answer instanceof Promise) answer.catch((error) => report(plugin, "An event hook", error));
+            } catch (error) {
+              report(plugin, "An event hook", error);
+            }
+        }
+      } finally {
+        hearing = false;
+      }
+    },
+  });
   const named = (name: string) => [...plugins.values()].find((p) => p.record.name === name);
   // A manifest stored before needs existed has none. A need marked optional lets the plugin load and run without the
   // other, and the other be removed; fx.need answers null while it doesn't run. Since 0.10.0.
@@ -665,7 +696,7 @@ export async function createPlugins(options: {
         },
       },
       memories: host.memories,
-      models: host.models,
+      models: { ask: (bot, request) => host.models.ask(bot, request, record.name) },
       machine: host.machine,
       // Kept with its settings, `{ values, own }`, so saving either keeps the other.
       secrets: {
@@ -683,7 +714,7 @@ export async function createPlugins(options: {
         },
       },
       localUrl: host.localUrl,
-      providers: { list: host.providers.list, fetch: host.providers.fetch, socket: host.providers.socket },
+      providers: { list: host.providers.list, fetch: (id, url, init) => host.providers.fetch(id, url, init, record.name), socket: host.providers.socket },
       chats: {
         newSession: (bot, options) => host.chats.newSession(record.name, bot, options),
         share: (session, on) => host.chats.share(record.name, session, on),
@@ -696,6 +727,15 @@ export async function createPlugins(options: {
         pill: (bot, pill) => host.chats.pill(record.name, bot, pill),
       },
       log: (...parts) => write(plugin, parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
+      emit(type, data = {}) {
+        if (typeof type !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(type)) throw new Error("An event's type is up to 64 letters, digits, ., _, or -.");
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("An event's data is an object.");
+        if (!options.events?.listening()) return;
+        const json = JSON.stringify(data);
+        if (Buffer.byteLength(json) > 16 * 1024) throw new Error("An event's data is up to 16 KiB of JSON.");
+        const { bot, session } = data as { bot?: unknown; session?: unknown };
+        options.events.emit({ source: `plugin.${record.name}`, type, bot: typeof bot === "string" ? bot : null, session: typeof session === "string" ? session : null, data: JSON.parse(json) });
+      },
       signal: loaded.controller.signal,
     };
     try {

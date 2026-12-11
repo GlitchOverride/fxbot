@@ -6,6 +6,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Agent } from "undici";
 import { forBots, tagged, untag, type ToolView } from "./bot-tools.ts";
+import type { Events } from "./events.ts";
 import { fill, type ProviderCatalog } from "./catalog.ts";
 import type { Device } from "./device.ts";
 import type { EmbeddingsTarget } from "./embeddings.ts";
@@ -229,11 +230,13 @@ export type ProvidersOptions = {
   tools: FxAgentTool[];
   /** Which of `tools` a session's model is sent: its bot's alone (bot-tools.ts). */
   toolsFor: (sessionId: string) => Promise<ToolView | undefined>;
+  /** fxbot's event stream (events.ts), which every agent's libfx events and model replies reach. */
+  events?: Events;
 };
 
 // Every provider runs as its own libfx agent, because libfx gives an agent one provider and a session runs only on
 // the agent that started it. Keys and tokens live sealed in Postgres and reach libfx only through its callbacks.
-export async function createProviders({ store, secretKey, durability, vercelClientId, hfClientId, catalog, fetch: given, tools, toolsFor }: ProvidersOptions) {
+export async function createProviders({ store, secretKey, durability, vercelClientId, hfClientId, catalog, fetch: given, tools, toolsFor, events }: ProvidersOptions) {
   const fetch = pinned(given);
   const secrets = createSecrets(store.sql, secretKey);
   const models = createModels(store.sql, fetch, catalog);
@@ -331,10 +334,15 @@ export async function createProviders({ store, secretKey, durability, vercelClie
     return headers;
   }
 
-  // The libfx options that point an agent, or a throwaway engine, at a provider. Each model request goes with its bot's
-  // tools alone (bot-tools.ts).
+  // The libfx options that point an agent, or a throwaway engine, at a provider, with libfx's hooks for the event
+  // stream. Each model request goes with its bot's tools alone (bot-tools.ts), and its reply is read for what the
+  // server says of it (events.ts).
   async function options(record: ProviderRecord): Promise<Record<string, unknown>> {
-    const send = (via: Fetch) => forBots(via, toolsFor);
+    const reached = await optionsOf(record);
+    return events ? { ...reached, hooks: events.hooks() } : reached;
+  }
+  async function optionsOf(record: ProviderRecord): Promise<Record<string, unknown>> {
+    const send = (via: Fetch) => (events ? events.served(forBots(via, toolsFor)) : forBots(via, toolsFor));
     if (record.kind === "chatgpt" || record.kind === "grok")
       return {
         provider: record.kind === "chatgpt" ? "codex" : "grok",
@@ -531,14 +539,16 @@ export async function createProviders({ store, secretKey, durability, vercelClie
     // Whether a provider serves chat models: not a voice service a plugin brought.
     servesChat: (record: ProviderRecord) => models.entryOf(record).models !== "none",
     // A plugin's request to an added provider, through fx.providers: the key goes on here, and never to the plugin.
-    async request(id: string, url: string, init: RequestInit = {}) {
+    // `plugin`'s request is an event in the stream (events.ts).
+    async request(id: string, url: string, init: RequestInit = {}, plugin?: string) {
       const { current, entry, target } = await reach(id, url);
       const a = await access(current);
-      if (a.fetch && !("apiKey" in a)) return a.fetch(target.href, init);
+      const via = (f: Fetch) => (events && plugin ? events.request(f, { source: `plugin.${plugin}`, provider: current.name }) : f);
+      if (a.fetch && !("apiKey" in a)) return via(a.fetch)(target.href, init);
       const key = (a as { apiKey?: string }).apiKey;
       const headers = new Headers(init.headers);
       for (const [name, value] of Object.entries(keyHeaders(entry, key))) headers.set(name, value);
-      return withoutSecrets(await fetch(target.href, { ...init, headers }), [key]);
+      return withoutSecrets(await via(fetch)(target.href, { ...init, headers }), [key]);
     },
     // A plugin's WebSocket to an added provider, opened with its key in the headers, once it's open.
     async socket(id: string, url: string, protocols?: string | string[]) {

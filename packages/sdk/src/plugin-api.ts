@@ -47,6 +47,28 @@ export type HookEvents = {
     problems: string[];
     notes: string[];
   };
+  /** Each event in fxbot's stream, as it happens, for a plugin that watches, such as the console: libfx's own, and
+   * what plugins log and emit. Only observes, and never changes the event. A bot's events reach only the plugins on
+   * for it. With no plugin listening, fxbot makes none. Since 0.16.0. */
+  event: FxbotEvent;
+};
+
+/** An event in fxbot's stream. `source` is where it comes from: libfx's for a bot's chats, named by the first part of
+ * their type (`turn`, `step`, `model`, `tool`, `permission`, `wait`, `mcp`, `delegation`, `journal`), and
+ * `plugin.<name>` for a plugin's: its `log` lines, what it `emit`s, and its model requests through `fx.models.ask` and
+ * `fx.providers.fetch`. A `model.end` and a plugin's `model.request` carry `usage`, `ms`, `firstMs` (to the first
+ * output), and `speed`: output tokens a second as the provider's server timed them (`server`, from a reply's
+ * `time_info`, which Cerebras sends), and as fxbot saw them arrive (`wall`). Since 0.16.0. */
+export type FxbotEvent = {
+  /** In order, from 1 at each start of fxbot. */
+  id: number;
+  /** Milliseconds since the epoch. */
+  at: number;
+  source: string;
+  type: string;
+  bot: string | null;
+  session: string | null;
+  data: Record<string, unknown>;
 };
 // A message hook handles the message, or starts the bot's own chat over from a summary that answers `ask`, and then the
 // message goes to the new chat.
@@ -258,8 +280,12 @@ export type PluginApi = {
   secrets: { get(name: string): Promise<string | null>; set(name: string, value: string | null): Promise<void> };
   /** The server's own address on its machine, such as `http://127.0.0.1:8787`, for requests to fxbot's own API. Since 0.8.0. */
   localUrl: string;
-  /** Writes to the plugin's log, which shows on its row in Plugins. */
+  /** Writes to the plugin's log, which shows on its row in Plugins, and in the event stream. */
   log(...parts: unknown[]): void;
+  /** Puts an event in fxbot's stream, from `plugin.<name>`: a `type` of up to 64 letters, digits, `.`, `_`, or `-`,
+   * and JSON `data` up to 16 KiB, whose `bot` and `session`, if it names them, are the event's. Nothing happens while
+   * no plugin listens. Since 0.16.0. */
+  emit(type: string, data?: Record<string, unknown>): void;
   /** Aborts when the plugin unloads. */
   signal: AbortSignal;
 };
