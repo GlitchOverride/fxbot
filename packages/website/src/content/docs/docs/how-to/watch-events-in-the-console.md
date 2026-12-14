@@ -21,7 +21,9 @@ While the console isn't added, fxbot makes no events at all. Remove it, or switc
 
   Its bars are the last 40 calls, a red mark for each one refused. Under them are the median speeds, the calls in the last minute, and how many were refused. Hold the pointer on a bar for its call.
 - **Events a second,** over the last 10 seconds, with the models' tokens a second, and a bar for each second of the last minute, in red for what failed or was refused.
-- **The provider's rate limits,** when its answers say them, as Cerebras's do: what's left of its tokens this minute and its requests today. When what's left runs low, the next requests are refused, with a 429.
+- **The provider's rate limits,** when its answers say them, as Cerebras's do: what's left of its tokens this minute and its requests today, the tightest first. When what's left runs low, the next requests are refused, with a 429.
+
+To give the events more room, choose **Hide** above the cards. The top folds to one line: each model's last speed, events a second, calls refused this minute, and the tightest limit. Choose the line to open it again. The console remembers which you left it in.
 
 ## Read the events
 
