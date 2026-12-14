@@ -234,7 +234,9 @@ export function createEvents(whose: (session: string) => string | undefined) {
               firstMs: streamed && firstAt ? firstAt - at : undefined,
               usage: said.usage ?? null,
               timeInfo: said.timeInfo ?? null,
-              speed: speed(output, said, streamed && firstAt ? said.at - firstAt : said.at - at),
+              // A whole reply has no first output to time from: over its round trip, the queue and the prompt would
+              // count as slow tokens. So only a streamed one has a wall speed.
+              speed: speed(output, said, streamed && firstAt ? said.at - firstAt : undefined),
               ...(said.limits ? { limits: said.limits } : {}),
               ...(said.error ? { message: said.error } : {}),
             },

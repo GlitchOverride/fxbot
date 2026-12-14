@@ -17,9 +17,9 @@ While the console isn't added, fxbot makes no events at all. Remove it, or switc
 
 - **A card for each model,** by who called it: **Chats**, for your bots' turns, and each plugin's own, such as **Guard**'s checks and the reviews of **Permissions**' reviewer. Its large number is the last call's speed, in tokens a second, and the line under it says who timed it:
   - **On the provider's server** is output tokens a second as the server timed them, from the `time_info` its answer carries: the completion tokens over `completion_time`. [Cerebras](/docs/providers/cerebras/) sends it.
-  - **As received** is output tokens a second as they reached fxbot, from the first to the last. It includes the network, so it's lower. Providers that don't send `time_info` show only this.
+  - **As received** is output tokens a second as they reached fxbot, from the first to the last. It includes the network, so it's lower. Providers that don't send `time_info` show only this. Only a streamed answer has it: Guard asks for whole answers, so its card shows the server's speed alone.
 
-  Its bars are the last 40 calls, a red mark for each one refused. Under them are the median speeds, the calls in the last minute, and how many were refused. Hold the pointer on a bar for its call.
+  Its bars are the last 40 calls, a red mark for each one refused. Under them are the median speeds, the calls in the last minute, and how many were refused. A refused call has no speed, so it never counts in the large number or the medians. Hold the pointer on a bar for its call.
 - **Events a second,** over the last 10 seconds, with the models' tokens a second, and a bar for each second of the last minute, in red for what failed or was refused.
 - **The provider's rate limits,** when its answers say them, as Cerebras's do: what's left of its tokens this minute and its requests today, the tightest first. When what's left runs low, the next requests are refused, with a 429.
 
