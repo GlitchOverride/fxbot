@@ -1,9 +1,10 @@
 let react = require("react");
 let _fxbot_app = require("@fxbot/app");
 let react_jsx_runtime = require("react/jsx-runtime");
-// fxbot/page.jsx
+// ../../../../../tmp/claude-0/-root-github-fxbot/3274ee40-10eb-4a21-bf36-a21129e8a8fc/scratchpad/dc/fold/page.jsx
 const savedSources = "fxbot.console.hidden";
 const savedLevels = "fxbot.console.levels";
+const savedTop = "fxbot.console.top";
 async function call(path) {
 	const res = await (0, _fxbot_app.api)(path);
 	const answer = await res.json().catch(() => ({}));
@@ -20,6 +21,7 @@ const css = `
 .fxc-new { animation: fxc-in 0.22s ease-out both, fxc-glow 1.6s ease-out both; }
 .fxc-pop { display: inline-block; transform-origin: left bottom; animation: fxc-pop 0.6s ease-out both; }
 .fxc-row:hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+.fxc-open { animation: fxc-in 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .fxc *, .fxc *::before { animation: none !important; } }
 `;
 const chats = [
@@ -683,7 +685,7 @@ function Activity({ events, now, narrow }) {
 		]
 	});
 }
-function Limits({ events, narrow }) {
+function limitRows(events) {
 	const latest = /* @__PURE__ */ new Map();
 	for (let i = events.length - 1; i >= 0 && latest.size < 4; i--) {
 		const d = events[i].data ?? {};
@@ -711,6 +713,10 @@ function Limits({ events, narrow }) {
 			label: `${unit ?? what} ${span}`.trim()
 		});
 	}
+	return rows.sort((a, b) => a.left / a.cap - b.left / b.cap);
+}
+function Limits({ events, narrow }) {
+	const rows = limitRows(events);
 	if (!rows.length) return null;
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 		style: {
@@ -774,6 +780,117 @@ function Limits({ events, narrow }) {
 				})]
 			}, r.key);
 		})
+	});
+}
+function Summary({ speeds, events, now }) {
+	let recent = 0;
+	for (let i = events.length - 1; i >= 0 && now - events[i].at < 1e4; i--) recent++;
+	const perSecond = recent / 10;
+	const refused = speeds.reduce((n, s) => n + s.calls.filter((c) => c.failed && now - c.at <= 6e4).length, 0);
+	const tight = limitRows(events)[0];
+	const muted = { color: "var(--muted-foreground)" };
+	const strong = {
+		fontWeight: 650,
+		fontSize: 14
+	};
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+		style: {
+			display: "flex",
+			flexWrap: "wrap",
+			alignItems: "baseline",
+			columnGap: 14,
+			rowGap: 2,
+			minWidth: 0,
+			fontVariantNumeric: "tabular-nums"
+		},
+		children: [
+			speeds.map((s) => {
+				const last = s.calls.findLast((c) => c.run);
+				return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					style: {
+						"--src": hue(s.source),
+						whiteSpace: "nowrap"
+					},
+					title: `${s.who} on ${s.model}: the last call's tokens a second`,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { style: {
+							display: "inline-block",
+							width: 8,
+							height: 8,
+							borderRadius: 99,
+							background: "var(--src)",
+							marginRight: 5
+						} }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: { fontWeight: 600 },
+							children: s.who
+						}),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: last ? "fxc-pop" : void 0,
+							style: strong,
+							children: last ? num(last.run.rate) : "–"
+						}, last?.id ?? "none"),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							style: muted,
+							children: "tok/s"
+						})
+					]
+				}, s.key);
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				style: { whiteSpace: "nowrap" },
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: strong,
+						children: perSecond < 10 ? perSecond.toFixed(1) : num(perSecond)
+					}),
+					" ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: muted,
+						children: "events a second"
+					})
+				]
+			}),
+			refused > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				style: {
+					color: "var(--destructive)",
+					whiteSpace: "nowrap"
+				},
+				children: [num(refused), " refused this minute"]
+			}),
+			tight && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				style: {
+					whiteSpace: "nowrap",
+					color: tight.left / tight.cap < .05 ? "var(--destructive)" : tight.left / tight.cap < .2 ? "var(--fxc-warn)" : void 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						style: muted,
+						children: [
+							tight.who,
+							" ",
+							tight.label
+						]
+					}),
+					" ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						style: { fontWeight: 600 },
+						children: num(tight.left)
+					}),
+					" ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						style: muted,
+						children: [
+							"of ",
+							num(tight.cap),
+							" left"
+						]
+					})
+				]
+			})
+		]
 	});
 }
 function Choose({ label, all, names = {}, off, setOff, dot }) {
@@ -1050,6 +1167,8 @@ function ConsoleScreen() {
 	const [offLevels, setOffLevelsState] = (0, react.useState)(() => saved(savedLevels, ["verbose"]));
 	const setHidden = (next) => (setHiddenState(next), localStorage.setItem(savedSources, JSON.stringify(next)));
 	const setOffLevels = (next) => (setOffLevelsState(next), localStorage.setItem(savedLevels, JSON.stringify(next)));
+	const [open, setOpenState] = (0, react.useState)(() => saved(savedTop, true));
+	const setOpen = (next) => (setOpenState(next), localStorage.setItem(savedTop, JSON.stringify(next)));
 	const at = (0, react.useRef)({
 		run: null,
 		last: 0,
@@ -1215,38 +1334,108 @@ function ConsoleScreen() {
 				children: [
 					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						style: {
-							display: "grid",
-							gap: 8,
+							display: "flex",
+							flexDirection: "column",
+							gap: 6,
 							flexShrink: 0,
-							...narrow ? {
-								maxHeight: "44%",
-								overflowY: "auto"
-							} : {}
+							...narrow && open ? { maxHeight: "44%" } : {}
 						},
-						children: [speeds.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+							type: "button",
+							"aria-expanded": open,
+							"aria-controls": "fxc-top",
+							onClick: () => setOpen(!open),
+							className: "fxc-row",
+							title: open ? "Fold the speeds, activity, and limits to one line" : "Show the speeds, activity, and limits",
+							style: {
+								display: "flex",
+								alignItems: "center",
+								gap: 8,
+								width: "100%",
+								textAlign: "left",
+								font: "inherit",
+								fontSize: 12,
+								color: "inherit",
+								background: "none",
+								cursor: "pointer",
+								flexShrink: 0,
+								border: open ? "1px solid transparent" : "1px solid var(--border)",
+								borderRadius: 10,
+								padding: open ? "1px 4px" : "7px 10px"
+							},
+							children: [
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("svg", {
+									viewBox: "0 0 16 16",
+									width: 12,
+									height: 12,
+									"aria-hidden": "true",
+									style: {
+										flexShrink: 0,
+										transform: open ? "rotate(90deg)" : "none",
+										transition: "transform 0.15s ease-out",
+										color: "var(--muted-foreground)"
+									},
+									children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("path", {
+										d: "M6 3.5 10.5 8 6 12.5",
+										fill: "none",
+										stroke: "currentColor",
+										strokeWidth: "1.8",
+										strokeLinecap: "round",
+										strokeLinejoin: "round"
+									})
+								}),
+								open ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									style: { color: "var(--muted-foreground)" },
+									children: "Speeds, activity, and limits"
+								}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Summary, {
+									speeds,
+									events: chosen,
+									now
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+									style: {
+										marginLeft: "auto",
+										paddingLeft: 8,
+										color: "var(--muted-foreground)",
+										flexShrink: 0
+									},
+									children: open ? "Hide" : "Show"
+								})
+							]
+						}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							id: "fxc-top",
+							className: "fxc-open",
 							style: {
 								display: "grid",
 								gap: 8,
-								gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(300px, 1fr))"
+								minHeight: 0,
+								...narrow ? { overflowY: "auto" } : {}
 							},
-							children: speeds.map((s) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Speed, {
-								s,
-								now,
-								narrow
-							}, s.key))
-						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-							style: {
-								display: "grid",
-								gap: 8,
-								gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 2fr) minmax(0, 1fr)"
-							},
-							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Activity, {
-								events: chosen,
-								now,
-								narrow
-							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Limits, {
-								events: chosen,
-								narrow
+							children: [speeds.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+								style: {
+									display: "grid",
+									gap: 8,
+									gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(300px, 1fr))"
+								},
+								children: speeds.map((s) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Speed, {
+									s,
+									now,
+									narrow
+								}, s.key))
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								style: {
+									display: "grid",
+									gap: 8,
+									gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 2fr) minmax(0, 1fr)"
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(Activity, {
+									events: chosen,
+									now,
+									narrow
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Limits, {
+									events: chosen,
+									narrow
+								})]
 							})]
 						})]
 					}),

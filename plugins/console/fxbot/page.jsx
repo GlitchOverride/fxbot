@@ -11,6 +11,7 @@ const most = 5000;
 const shownMost = 600;
 const savedSources = "fxbot.console.hidden";
 const savedLevels = "fxbot.console.levels";
+const savedTop = "fxbot.console.top";
 
 async function call(path) {
   const res = await api(path);
@@ -31,6 +32,7 @@ const css = `
 .fxc-new { animation: fxc-in 0.22s ease-out both, fxc-glow 1.6s ease-out both; }
 .fxc-pop { display: inline-block; transform-origin: left bottom; animation: fxc-pop 0.6s ease-out both; }
 .fxc-row:hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+.fxc-open { animation: fxc-in 0.18s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .fxc *, .fxc *::before { animation: none !important; } }
 `;
 
@@ -349,8 +351,9 @@ function Activity({ events, now, narrow }) {
   );
 }
 
-// The provider's rate limits as its last reply's headers said them, such as Cerebras's tokens this minute.
-function Limits({ events, narrow }) {
+// The provider's rate limits as its last reply's headers said them, such as Cerebras's tokens this minute, the
+// tightest first.
+function limitRows(events) {
   const latest = new Map();
   for (let i = events.length - 1; i >= 0 && latest.size < 4; i--) {
     const d = events[i].data ?? {};
@@ -369,6 +372,11 @@ function Limits({ events, narrow }) {
       const span = per === "minute" ? "this minute" : per === "day" ? "today" : per === "hour" ? "this hour" : per ? `this ${per}` : "";
       rows.push({ key: `${who} ${what}`, who, at, left: Number(left), cap, label: `${unit ?? what} ${span}`.trim() });
     }
+  return rows.sort((a, b) => a.left / a.cap - b.left / b.cap);
+}
+
+function Limits({ events, narrow }) {
+  const rows = limitRows(events);
   if (!rows.length) return null;
   return (
     <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: narrow ? "6px 10px" : "8px 12px", display: "grid", gap: narrow ? 4 : 6, alignContent: "start", fontSize: narrow ? 11 : 12 }}>
@@ -392,6 +400,47 @@ function Limits({ events, narrow }) {
         );
       })}
     </div>
+  );
+}
+
+// The top, folded to one line: each one's last speed, events a second, calls refused this minute, and the tightest
+// limit.
+function Summary({ speeds, events, now }) {
+  let recent = 0;
+  for (let i = events.length - 1; i >= 0 && now - events[i].at < 10_000; i--) recent++;
+  const perSecond = recent / 10;
+  const refused = speeds.reduce((n, s) => n + s.calls.filter((c) => c.failed && now - c.at <= 60_000).length, 0);
+  const tight = limitRows(events)[0];
+  const muted = { color: "var(--muted-foreground)" };
+  const strong = { fontWeight: 650, fontSize: 14 };
+  return (
+    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: 14, rowGap: 2, minWidth: 0, fontVariantNumeric: "tabular-nums" }}>
+      {speeds.map((s) => {
+        const last = s.calls.findLast((c) => c.run);
+        return (
+          <span key={s.key} style={{ "--src": hue(s.source), whiteSpace: "nowrap" }} title={`${s.who} on ${s.model}: the last call's tokens a second`}>
+            <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 99, background: "var(--src)", marginRight: 5 }} />
+            <span style={{ fontWeight: 600 }}>{s.who}</span>{" "}
+            <span key={last?.id ?? "none"} className={last ? "fxc-pop" : undefined} style={strong}>
+              {last ? num(last.run.rate) : "–"}
+            </span>{" "}
+            <span style={muted}>tok/s</span>
+          </span>
+        );
+      })}
+      <span style={{ whiteSpace: "nowrap" }}>
+        <span style={strong}>{perSecond < 10 ? perSecond.toFixed(1) : num(perSecond)}</span> <span style={muted}>events a second</span>
+      </span>
+      {refused > 0 && <span style={{ color: "var(--destructive)", whiteSpace: "nowrap" }}>{num(refused)} refused this minute</span>}
+      {tight && (
+        <span style={{ whiteSpace: "nowrap", color: tight.left / tight.cap < 0.05 ? "var(--destructive)" : tight.left / tight.cap < 0.2 ? "var(--fxc-warn)" : undefined }}>
+          <span style={muted}>
+            {tight.who} {tight.label}
+          </span>{" "}
+          <span style={{ fontWeight: 600 }}>{num(tight.left)}</span> <span style={muted}>of {num(tight.cap)} left</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -522,6 +571,9 @@ function ConsoleScreen() {
   const [offLevels, setOffLevelsState] = useState(() => saved(savedLevels, ["verbose"]));
   const setHidden = (next) => (setHiddenState(next), localStorage.setItem(savedSources, JSON.stringify(next)));
   const setOffLevels = (next) => (setOffLevelsState(next), localStorage.setItem(savedLevels, JSON.stringify(next)));
+  // The speeds, activity, and limits at the top, or one line of them, as the owner left it in this browser.
+  const [open, setOpenState] = useState(() => saved(savedTop, true));
+  const setOpen = (next) => (setOpenState(next), localStorage.setItem(savedTop, JSON.stringify(next)));
   const at = useRef({ run: null, last: 0, floor: 0, since: Infinity });
   const queue = useRef([]);
   const frameId = useRef(0);
@@ -659,18 +711,37 @@ function ConsoleScreen() {
         </Button>
       </Header>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0, padding: "0 12px 12px", overflow: "hidden" }}>
-        <div style={{ display: "grid", gap: 8, flexShrink: 0, ...(narrow ? { maxHeight: "44%", overflowY: "auto" } : {}) }}>
-          {speeds.length > 0 && (
-            <div style={{ display: "grid", gap: 8, gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(300px, 1fr))" }}>
-              {speeds.map((s) => (
-                <Speed key={s.key} s={s} now={now} narrow={narrow} />
-              ))}
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0, ...(narrow && open ? { maxHeight: "44%" } : {}) }}>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="fxc-top"
+            onClick={() => setOpen(!open)}
+            className="fxc-row"
+            title={open ? "Fold the speeds, activity, and limits to one line" : "Show the speeds, activity, and limits"}
+            style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", font: "inherit", fontSize: 12, color: "inherit", background: "none", cursor: "pointer", flexShrink: 0, border: open ? "1px solid transparent" : "1px solid var(--border)", borderRadius: 10, padding: open ? "1px 4px" : "7px 10px" }}
+          >
+            <svg viewBox="0 0 16 16" width={12} height={12} aria-hidden="true" style={{ flexShrink: 0, transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s ease-out", color: "var(--muted-foreground)" }}>
+              <path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {open ? <span style={{ color: "var(--muted-foreground)" }}>Speeds, activity, and limits</span> : <Summary speeds={speeds} events={chosen} now={now} />}
+            <span style={{ marginLeft: "auto", paddingLeft: 8, color: "var(--muted-foreground)", flexShrink: 0 }}>{open ? "Hide" : "Show"}</span>
+          </button>
+          {open && (
+            <div id="fxc-top" className="fxc-open" style={{ display: "grid", gap: 8, minHeight: 0, ...(narrow ? { overflowY: "auto" } : {}) }}>
+              {speeds.length > 0 && (
+                <div style={{ display: "grid", gap: 8, gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(300px, 1fr))" }}>
+                  {speeds.map((s) => (
+                    <Speed key={s.key} s={s} now={now} narrow={narrow} />
+                  ))}
+                </div>
+              )}
+              <div style={{ display: "grid", gap: 8, gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 2fr) minmax(0, 1fr)" }}>
+                <Activity events={chosen} now={now} narrow={narrow} />
+                <Limits events={chosen} narrow={narrow} />
+              </div>
             </div>
           )}
-          <div style={{ display: "grid", gap: 8, gridTemplateColumns: narrow ? "minmax(0, 1fr)" : "minmax(0, 2fr) minmax(0, 1fr)" }}>
-            <Activity events={chosen} now={now} narrow={narrow} />
-            <Limits events={chosen} narrow={narrow} />
-          </div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
           <Choose label={levelLabel} all={levels} names={levelNames} off={offLevels} setOff={setOffLevels} />
