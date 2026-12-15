@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PluginIcon } from "./plugin-icon.tsx";
 import { LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { Plugin, McpCard, McpPlugin, RegistryFrom, RegistryInfo, McpPreview, PluginRef, McpSearch } from "@fxbot/sdk/client";
 import { client } from "./client.ts";
+import { TierBadge, TierLine } from "./tier.tsx";
 import { blurb } from "@/lib/utils";
 
 export const label = "grid gap-1.5 text-sm font-medium";
@@ -29,12 +29,15 @@ function checkedHeaders(headers: Record<string, string>) {
   return headers;
 }
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(n);
-// Where an entry comes from: fxbot's own list stands out, and a registry is named.
-const fromLabel: Record<RegistryFrom, string> = { fxbot: "fxbot", github: "GitHub registry", official: "Official registry" };
-const fromText: Record<RegistryFrom, string> = { fxbot: "fxbot's list", github: "GitHub's registry", official: "The official registry, unmoderated" };
+// Where an entry comes from: fxbot's own list, or a registry, named. The MCP Registry is never "Official" here, since
+// fxbot's Official means fxbot's own.
+const fromLabel: Record<RegistryFrom, string> = { fxbot: "fxbot's list", github: "GitHub registry", official: "MCP Registry" };
+const fromText: Record<RegistryFrom, string> = { fxbot: "fxbot's list", github: "GitHub's registry", official: "The MCP Registry, unmoderated" };
+// Who made a server, as its namespace says: the domain it names, or the account.
+export const makerOf = (info: Pick<RegistryInfo, "domain" | "namespace">) => info.domain ?? info.namespace.replace(/^io\.github\./, "");
 
 // The registry's search for the page's words, once typing stops. The official registry is asked once per search. A new
-// `again` asks again, as when unvetted plugins are turned on or off.
+// `again` asks again, as when unlisted plugins are turned on or off.
 export function useSearch(query: string, everything: boolean, again = 0) {
   const [result, setResult] = useState<McpSearch | null>(null);
   const [error, setError] = useState("");
@@ -55,7 +58,7 @@ export function useSearch(query: string, everything: boolean, again = 0) {
   return { result, error, busy };
 }
 
-// Unvetted MCP servers on Browse: GitHub's registry as cards, the switch to search everything, and adding by address.
+// Unlisted MCP servers on Browse: GitHub's registry as cards, the switch to search everything, and adding by address.
 // `added` holds the names and addresses of what is installed, which it leaves out.
 export function Results({ search, everything, onEverything, added, onOpen, onAddress }: { search: ReturnType<typeof useSearch>; everything: boolean; onEverything: (on: boolean) => void; added: Set<string>; onOpen: (card: McpCard) => void; onAddress: () => void }) {
   const { result, error } = search;
@@ -87,9 +90,8 @@ export function Results({ search, everything, onEverything, added, onOpen, onAdd
 // What a card says under its description: where it runs, what it needs, and anything to be wary of.
 function facts(card: McpCard) {
   return [
-    <Badge key="from" variant={card.from === "fxbot" ? "default" : "outline"}>
-      {fromLabel[card.from]}
-    </Badge>,
+    <TierBadge key="tier" tier={card.tier} />,
+    card.tier === "unlisted" && <span key="from">{fromLabel[card.from]}</span>,
     card.host && (card.hostMatches === false ? <span key="host" className="text-destructive">{card.host}, not on {card.domain}</span> : <span key="host">{card.host}</span>),
     card.local && <span key="local">Runs on this machine</span>,
     card.needs === "key" && <span key="key">Needs a key</span>,
@@ -172,6 +174,7 @@ export function InstalledServer({ addon, onSettings, onClose }: { addon: McpPlug
           {addon.info?.description && <DialogDescription>{addon.info.description}</DialogDescription>}
         </DialogHeader>
         <div className="-mx-4 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4">
+          <TierLine tier={addon.tier} maker={addon.info ? makerOf(addon.info) : hostOf(addon.url)} name={addon.source?.registry ?? addon.name} />
           <section className="grid gap-2">
             <h3 className={heading}>MCP server</h3>
             <div className="rounded-lg border p-3 text-sm">
@@ -240,6 +243,7 @@ export function EntryDialog({ card, onAdded, onClose }: { card: McpCard; onAdded
           {info.description && <DialogDescription>{info.description}</DialogDescription>}
         </DialogHeader>
         <div className="-mx-4 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4">
+          <TierLine tier={card.tier} maker={makerOf(card)} name={card.name} />
           {card.hostMatches === false && (
             <p className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />

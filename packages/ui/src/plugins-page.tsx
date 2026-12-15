@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ExternalLinkIcon, LoaderCircleIcon, PuzzleIcon, SearchIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -9,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { pluginReaches, type Plugin, type McpCard, type PluginMark, type McpPreview, type McpPlugin, type OAuthAttempt, type OAuthStatus, type PackagePlugin, type Profile, type SkillCard } from "@fxbot/sdk/client";
-import { AddressDialog, bearer, EntryDialog, heading, hint, hostOf, Information, InstalledServer, label, Results, signsIn, useSearch } from "./mcp-add.tsx";
+import { pluginReaches, type Plugin, type McpCard, type PluginMark, type McpPreview, type McpPlugin, type OAuthAttempt, type OAuthStatus, type PackagePlugin, type Profile, type SkillCard, type Tier } from "@fxbot/sdk/client";
+import { AddressDialog, bearer, EntryDialog, heading, hint, hostOf, Information, InstalledServer, label, makerOf, Results, signsIn, useSearch } from "./mcp-add.tsx";
 import { PluginIcon } from "./plugin-icon.tsx";
 import { Blob } from "./blob.tsx";
 import { client } from "./client.ts";
@@ -20,6 +19,7 @@ import { DocsLink, PluginDialog, PluginSettings, RepoForm, usePackageSearch, typ
 import { loadPlugins } from "./plugins.tsx";
 import { blurb } from "@/lib/utils";
 import { InstalledSkill, SkillDialog, SkillResults, SkillSettings, useSkillSearch } from "./skills.tsx";
+import { TierBadge, TierLine } from "./tier.tsx";
 
 // Past this many, the page says how many tools reach the bots: each one's schema rides along with every message.
 const toolBudget = 40;
@@ -49,8 +49,31 @@ const markText: Record<Plugin["kind"], Record<Exclude<PluginMark["kind"], "needs
 };
 
 type Tab = "installed" | "browse";
-// A card in fxbot's picks: a plugin from one of its three lists.
-type Card = { key: string; name: string; iconKey: string; carries: string; description: string; added: boolean; open: () => void };
+// A card from one of fxbot's three lists, Official or Listed, with who made it.
+type Card = { key: string; name: string; iconKey: string; carries: string; description: string; added: boolean; tier: Tier; maker: string; open: () => void };
+// One on Browse: its name, what it carries, its description, and its label, with who made a listed one.
+function Pick({ pick }: { pick: Card }) {
+  return (
+    <button
+      type="button"
+      onClick={pick.open}
+      className="flex w-full min-w-0 gap-3 rounded-lg border p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <PluginIcon iconKey={pick.iconKey} />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate font-medium">{pick.name}</span>
+          {pick.carries && <span className="shrink-0 text-xs text-muted-foreground">{pick.carries}</span>}
+        </span>
+        {pick.description && <span className="line-clamp-2 text-sm text-muted-foreground">{blurb(pick.description)}</span>}
+        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <TierBadge tier={pick.tier} />
+          {pick.tier === "listed" && <span className="truncate">by {pick.maker}</span>}
+        </span>
+      </span>
+    </button>
+  );
+}
 // What an installed package's page reads first: where it comes from, as Browse names it.
 const targetOf = (addon: PackagePlugin): PluginTarget => ({
   ref: "repo" in addon.source ? `${addon.source.repo}${addon.source.path ? `/${addon.source.path}` : ""}` : addon.source.local,
@@ -90,9 +113,9 @@ export function useInstalled() {
 }
 
 // One list of plugins. Installed has one row each: its name opens its page, as Browse shows one, with a switch, and
-// its settings are in its tab in Settings. Browse shows fxbot's picks, the plugins it vets, leaving out those added,
-// then the switch for unvetted plugins. With it on, Browse also searches the public MCP registries and skills.sh, and
-// adds a server by address or a package from GitHub.
+// its settings are in its tab in Settings. Browse shows fxbot's lists, leaving out those added: Official, fxbot's own,
+// then Listed, other people's, then the switch for unlisted plugins (the `unvetted` setting). With it on, Browse also
+// searches the public MCP registries and skills.sh, and adds a server by address or a package from GitHub.
 export function PluginsPage({ profiles }: { profiles: Profile[] | null }) {
   const { addons, setAddons, error, setError, load, replace, owned } = useInstalled();
   const [unvetted, setUnvetted] = useState(false);
@@ -135,13 +158,16 @@ export function PluginsPage({ profiles }: { profiles: Profile[] | null }) {
   const skillsAdded = new Set((addons ?? []).flatMap((a) => (a.kind === "skill" ? [a.source.skill] : [])));
   // A package by its name: no two added share one, and a local plugin has no repository to match.
   const packagesAdded = new Set((addons ?? []).flatMap((a) => (a.kind === "package" ? [a.name] : [])));
-  // fxbot's picks from its three lists, as one list: packages, then servers, then skills, without those added.
+  // fxbot's three lists, as one: packages, then servers, then skills, each Official or Listed.
   const listed: Card[] = [
-    ...(packageSearch.result?.cards ?? []).map((c) => ({ key: `p:${c.ref}`, name: c.name, iconKey: c.iconKey, carries: "", description: c.description, added: packagesAdded.has(c.name), open: () => setPlugin({ ref: c.ref, from: "fxbot", name: c.name, iconKey: c.iconKey, description: c.description, docs: c.docs }) })),
-    ...(search.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `m:${c.name}`, name: c.title || c.name, iconKey: c.iconKey, carries: "MCP server", description: c.description, added: added.has(c.name), open: () => setEntry(c) })),
-    ...(skillSearch.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `s:${c.id}`, name: c.name, iconKey: c.iconKey, carries: "Skill", description: c.description ?? "", added: skillsAdded.has(c.id), open: () => setSkill(c) })),
+    ...(packageSearch.result?.cards ?? []).map((c) => ({ key: `p:${c.ref}`, name: c.name, iconKey: c.iconKey, carries: "", description: c.description, added: packagesAdded.has(c.name), tier: c.tier, maker: c.ref.split("/")[0], open: () => setPlugin({ ref: c.ref, from: "fxbot", name: c.name, iconKey: c.iconKey, description: c.description, docs: c.docs }) })),
+    ...(search.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `m:${c.name}`, name: c.title || c.name, iconKey: c.iconKey, carries: "MCP server", description: c.description, added: added.has(c.name), tier: c.tier, maker: c.domain ?? c.namespace, open: () => setEntry(c) })),
+    ...(skillSearch.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `s:${c.id}`, name: c.name, iconKey: c.iconKey, carries: "Skill", description: c.description ?? "", added: skillsAdded.has(c.id), tier: c.tier, maker: c.repository.split("/")[0], open: () => setSkill(c) })),
   ];
+  // Those not added yet, fxbot's own, then everyone else's.
   const picks = listed.filter((pick) => !pick.added);
+  const official = picks.filter((pick) => pick.tier === "official");
+  const others = picks.filter((pick) => pick.tier !== "official");
   const publicServers = { ...search, result: search.result && { ...search.result, cards: search.result.cards.filter((c) => c.from !== "fxbot") } };
   const publicSkills = { ...skillSearch, result: skillSearch.result && { ...skillSearch.result, cards: skillSearch.result.cards.filter((c) => c.from !== "fxbot") } };
   const onAdded = (addon: Plugin, error = "") => {
@@ -210,6 +236,7 @@ export function PluginsPage({ profiles }: { profiles: Profile[] | null }) {
                       <button type="button" className="truncate font-medium underline-offset-4 outline-none hover:underline focus-visible:underline" onClick={() => setInfoId(addon.id)}>
                         {addon.name}
                       </button>
+                      <TierBadge tier={addon.tier} />
                       {addon.kind === "package" && addon.unsupported && <span className="shrink-0 text-xs text-destructive">Unsupported</span>}
                       {addon.mark?.kind === "needs" && <span className="shrink-0 text-xs text-muted-foreground">Needs fxbot {addon.mark.version}</span>}
                       {addon.mark && addon.mark.kind !== "needs" && <span className={`shrink-0 text-xs ${addon.mark.kind === "update" ? "text-muted-foreground" : "text-destructive"}`}>{markText[addon.kind][addon.mark.kind]}</span>}
@@ -233,57 +260,54 @@ export function PluginsPage({ profiles }: { profiles: Profile[] | null }) {
             <div className="grid gap-6">
               {!words && <Essentials added={(addons ?? []).map((addon) => addon.name)} onOpen={(card) => setPlugin({ ref: card.ref, from: card.from, name: card.name, iconKey: card.iconKey, description: card.description, docs: card.docs })} onChange={() => void load()} />}
               <section className="grid gap-2">
-                <h2 className={heading}>fxbot's picks</h2>
-                {picks.map((pick) => (
-                  <button
-                    key={pick.key}
-                    type="button"
-                    onClick={pick.open}
-                    className="flex w-full min-w-0 gap-3 rounded-lg border p-3 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <PluginIcon iconKey={pick.iconKey} />
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span className="truncate font-medium">{pick.name}</span>
-                        {pick.carries && <span className="shrink-0 text-xs text-muted-foreground">{pick.carries}</span>}
-                      </span>
-                      {pick.description && <span className="line-clamp-2 text-sm text-muted-foreground">{blurb(pick.description)}</span>}
-                      <span className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                        <Badge>fxbot</Badge>
-                      </span>
-                    </span>
-                  </button>
+                <h2 className={heading}>
+                  Official <span className={hint}>fxbot's own plugins</span>
+                </h2>
+                {official.map((pick) => (
+                  <Pick key={pick.key} pick={pick} />
                 ))}
-                {picks.length === 0 && (
-                  <p className="text-sm text-muted-foreground">{words ? "None of fxbot's picks you haven't added match." : listed.length ? "You've added all of fxbot's picks." : "Loading fxbot's picks…"}</p>
+                {official.length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    {words ? "None of fxbot's own you haven't added match." : listed.length ? "You've added all of fxbot's own." : "Loading fxbot's plugins…"}
+                  </p>
                 )}
               </section>
+              {(words || listed.some((pick) => pick.tier !== "official")) && (
+                <section className="grid gap-2">
+                  <h2 className={heading}>Listed</h2>
+                  <p className="text-sm text-muted-foreground">Plugins, skills, and MCP servers other people made and asked to list. fxbot hasn't reviewed their code.</p>
+                  {others.map((pick) => (
+                    <Pick key={pick.key} pick={pick} />
+                  ))}
+                  {others.length === 0 && <p className="text-sm text-muted-foreground">{words ? "None of the listed ones you haven't added match." : "You've added all of the listed ones."}</p>}
+                </section>
+              )}
               <section className="grid gap-2">
                 <label className="flex items-center justify-between gap-3 text-sm font-medium">
-                  Show unvetted plugins
+                  Show unlisted plugins
                   <Switch checked={unvetted} onCheckedChange={vet} />
                 </label>
                 <p className="text-sm text-muted-foreground">
-                  fxbot shows the plugins it vets, tagged fxbot. Turn this on to also browse GitHub's MCP registry and skills.sh, and to add any MCP server by its address or any plugin by its repository. fxbot doesn't vet those: read what each one does before you add it.
+                  Turn this on to also browse GitHub's MCP registry and skills.sh, and to add any MCP server by its address or any plugin by its repository. These aren't on fxbot's list: read what each one does before you add it.
                 </p>
               </section>
               {unvetted && (
                 <>
                   <section className="grid gap-2">
                     <h2 className={heading}>
-                      MCP servers <span className={hint}>from GitHub's registry, unvetted</span>
+                      MCP servers <span className={hint}>from GitHub's registry, unlisted</span>
                     </h2>
                     <Results search={publicServers} everything={everything} onEverything={setEverything} added={added} onOpen={setEntry} onAddress={() => setByAddress(true)} />
                   </section>
                   <section className="grid gap-2">
                     <h2 className={heading}>
-                      Skills <span className={hint}>from skills.sh, unvetted</span>
+                      Skills <span className={hint}>from skills.sh, unlisted</span>
                     </h2>
                     <SkillResults search={publicSkills} words={words} added={skillsAdded} onOpen={setSkill} />
                   </section>
                   <section className="grid gap-2">
                     <h2 className={heading}>
-                      From GitHub <span className={hint}>any repository or folder with plugin.json, unvetted</span>
+                      From GitHub <span className={hint}>any repository or folder with plugin.json, unlisted</span>
                     </h2>
                     <RepoForm onOpen={setPlugin} />
                   </section>
@@ -539,6 +563,7 @@ function FromRegistry({ addon, onChange }: { addon: McpPlugin; onChange: (addon:
             <p>Its newer version runs only on this machine, which comes with plugins.</p>
           ) : (
             <>
+              <TierLine tier={addon.tier} maker={addon.info ? makerOf(addon.info) : source.registry} name={source.registry} />
               <p className="font-medium">What changes</p>
               {changes.length ? (
                 <ul className="grid gap-1 text-muted-foreground">

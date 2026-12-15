@@ -9,6 +9,7 @@ import { AddedFooter, Details, heading, hint } from "./mcp-add.tsx";
 import { PluginIcon } from "./plugin-icon.tsx";
 import { client } from "./client.ts";
 import { usePageError } from "./plugins.tsx";
+import { TierLine } from "./tier.tsx";
 
 // What Browse opens for a package: a card from fxbot's list, or a repository the owner typed.
 export type PluginTarget = { ref: string; from: "fxbot" | "github"; name?: string; iconKey?: string; description?: string; docs?: string };
@@ -43,7 +44,7 @@ export function usePackageSearch(query: string) {
   return { result, error };
 }
 
-// Any package on GitHub, by its repository and folder: for unvetted plugins.
+// Any package on GitHub, by its repository and folder: for unlisted plugins.
 export function RepoForm({ onOpen }: { onOpen: (target: PluginTarget) => void }) {
   const [repo, setRepo] = useState("");
   const open = (event: FormEvent) => (event.preventDefault(), repo.trim() && onOpen({ ref: repo.trim(), from: "github" }));
@@ -201,6 +202,7 @@ export function PluginDialog({
               <LoaderCircleIcon className="size-4 animate-spin" /> Reading {target.ref}
             </p>
           )}
+          {page && "repo" in page.source && <TierLine tier={page.tier} maker={page.source.repo.split("/")[0]} name={page.name || target.ref} />}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {page?.error && <p className="text-sm text-destructive">{page.error}</p>}
           {page && (!page.error || page.unfit) && <Contents page={page} added={Boolean(installed)} />}
@@ -420,6 +422,7 @@ export function PluginSettings({ addon, bots, servers, onChange, onRemoved }: { 
               <p className="text-destructive">{next.error}</p>
             ) : (
               <>
+                <TierLine tier={next.tier} maker={"repo" in source ? source.repo.split("/")[0] : ""} name={addon.name} />
                 <p className="font-medium">What changes</p>
                 <ul className="grid gap-1 font-mono text-xs text-muted-foreground">
                   {(next.changed?.length ? next.changed.map((c) => `${c.change[0].toUpperCase()}${c.change.slice(1)} ${c.path}`) : ["Nothing in its files"]).map((line) => (

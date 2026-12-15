@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { LoaderCircleIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Plugin, SkillPlugin, SkillCard, SkillFile, SkillPreview, SkillSearch } from "@fxbot/sdk/client";
 import { AddedFooter, Details, heading, hint } from "./mcp-add.tsx";
 import { PluginIcon } from "./plugin-icon.tsx";
 import { client } from "./client.ts";
+import { TierBadge, TierLine } from "./tier.tsx";
 import { blurb } from "@/lib/utils";
 
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: "compact" }).format(n);
@@ -23,7 +23,7 @@ const repoLink = (skill: string, commit: string) => {
 };
 
 // fxbot's skills list, and skills.sh's search for the page's words, once typing stops. A new `again` asks again, as
-// when unvetted plugins are turned on or off.
+// when unlisted plugins are turned on or off.
 export function useSkillSearch(query: string, again = 0) {
   const [result, setResult] = useState<SkillSearch | null>(null);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export function useSkillSearch(query: string, again = 0) {
   return { result, error, busy };
 }
 
-// Unvetted skills on Browse: skills.sh's results. `added` holds the ids of installed skills, which it leaves out.
+// Unlisted skills on Browse: skills.sh's results. `added` holds the ids of installed skills, which it leaves out.
 export function SkillResults({ search, words, added, onOpen }: { search: ReturnType<typeof useSkillSearch>; words: string; added: Set<string>; onOpen: (card: SkillCard) => void }) {
   const { result, error } = search;
   const cards = result?.cards.filter((card) => !added.has(card.id));
@@ -69,7 +69,8 @@ export function SkillResults({ search, words, added, onOpen }: { search: ReturnT
             </span>
             {card.description && <span className="line-clamp-2 text-sm text-muted-foreground">{blurb(card.description)}</span>}
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Badge variant={card.from === "fxbot" ? "default" : "outline"}>{card.from}</Badge>
+              <TierBadge tier={card.tier} />
+              {card.tier === "unlisted" && <span>{card.from}</span>}
             </span>
           </span>
         </button>
@@ -151,6 +152,7 @@ export function SkillDialog({ card, onAdded, onClose }: { card: SkillCard; onAdd
           {(page?.description || card.description) && <DialogDescription>{page?.description || card.description}</DialogDescription>}
         </DialogHeader>
         <div className="-mx-4 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-4">
+          <TierLine tier={card.tier} maker={card.repository.split("/")[0]} name={card.id} />
           {!page && !error && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <LoaderCircleIcon className="size-4 animate-spin" /> Reading {card.repository}
@@ -204,6 +206,7 @@ export function InstalledSkill({ addon, onSettings, onClose }: { addon: SkillPlu
           {addon.description && <DialogDescription>{addon.description}</DialogDescription>}
         </DialogHeader>
         <div className="-mx-4 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-4">
+          <TierLine tier={addon.tier} maker={addon.source.skill.split("/")[0]} name={addon.source.skill} />
           {addon.manual && <Manual />}
           <section className="grid gap-2">
             <h3 className={heading}>Skill</h3>
@@ -283,6 +286,7 @@ export function SkillSettings({ addon, bots, onChange, onRemoved }: { addon: Ski
               <p className="text-destructive">{next.error}</p>
             ) : (
               <>
+                <TierLine tier={addon.tier} maker={addon.source.skill.split("/")[0]} name={addon.source.skill} />
                 <p className="font-medium">What changes</p>
                 <ul className="grid gap-1 text-muted-foreground">
                   {(changes.length ? changes : ["Nothing in its files"]).map((change) => (
