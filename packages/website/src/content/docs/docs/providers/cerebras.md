@@ -5,6 +5,8 @@ description: "Cerebras serves open models very fast, on chips of its own. Add it
 
 Cerebras serves open models, such as OpenAI's gpt-oss, very fast, on chips of its own. [Its pricing](https://www.cerebras.ai/pricing) says what each plan costs. The free trial allows 5 requests a minute, and Pay as You Go 1,000, by [its rate limits](https://inference-docs.cerebras.ai/support/rate-limits).
 
+To set up your bots, Guard, and the console on Cerebras from the start, follow the tutorial [fxbot on Cerebras](/docs/tutorials/fxbot-on-cerebras/).
+
 ## Make a key
 
 1. Open [cloud.cerebras.ai/platform](https://cloud.cerebras.ai/platform), and sign in or make an account.

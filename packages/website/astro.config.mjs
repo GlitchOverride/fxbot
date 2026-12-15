@@ -96,7 +96,7 @@ const assets = {
   element: {
     filter: ["a", "audio", "embed", "iframe", "img", "input", "link", "object", "script", "source", "track", "video"],
     visit: (node, ctx) => {
-      for (const property of ["href", "src"]) {
+      for (const property of ["href", "src", "poster"]) {
         const url = node.properties?.[property];
         if (typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.startsWith(base)) ctx.setProperty(node, property, base + url.slice(1));
       }
@@ -106,7 +106,7 @@ const assets = {
     ctx.setProperty(
       node,
       "value",
-      node.value.replace(/(\s(?:href|src)=["'])(\/(?!\/)[^"']*)/g, (_, start, url) => start + (url.startsWith(base) ? url : base + url.slice(1))),
+      node.value.replace(/(\s(?:href|src|poster)=["'])(\/(?!\/)[^"']*)/g, (_, start, url) => start + (url.startsWith(base) ? url : base + url.slice(1))),
     ),
 };
 
@@ -114,6 +114,8 @@ export default defineConfig({
   site,
   base,
   trailingSlash: "always",
+  // A short link for posts: fxbot.sh/cerebras/.
+  redirects: { "/cerebras/": "/docs/tutorials/fxbot-on-cerebras/" },
   outDir: "../../out",
   markdown: { processor: satteri({ mdastPlugins: [links], hastPlugins: [assets] }) },
   devToolbar: { enabled: false },

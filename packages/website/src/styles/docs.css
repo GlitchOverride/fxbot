@@ -330,3 +330,11 @@ h1#_top,
     border: 1px solid var(--sl-color-hairline);
     border-radius: 0.75rem;
 }
+
+/* A video, such as the Cerebras tutorial's, framed like a screenshot. */
+.sl-markdown-content video.shot {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 0.75rem;
+}

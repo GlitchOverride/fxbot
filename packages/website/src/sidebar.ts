@@ -16,6 +16,7 @@ export const topics: Topic[] = [
         pages: [
           { slug: "tutorials/first-fxbot", label: "Your first fxbot" },
           { slug: "tutorials/set-up-with-an-agent", label: "Set up with your AI agent" },
+          { slug: "tutorials/fxbot-on-cerebras", label: "fxbot on Cerebras" },
         ],
       },
       {

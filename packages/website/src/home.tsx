@@ -266,7 +266,15 @@ export function Home() {
               <Blob key={blob.shape} {...blob} follow={!blob.busy} />
             ))}
           </div>
-          <h1 className="mt-8 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
+          <a
+            href={href("/docs/tutorials/fxbot-on-cerebras/")}
+            className="mt-8 inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-sm transition-colors hover:bg-muted/40"
+          >
+            <span className="font-medium">fxbot, powered by Cerebras</span>
+            <span className="hidden text-muted-foreground sm:inline">See it, and set it up</span>
+            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          </a>
+          <h1 className="mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
             AI assistants that do real work. <span className="block text-muted-foreground">Built your way.</span>
           </h1>
           <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
