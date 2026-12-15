@@ -221,6 +221,7 @@ export async function createFxbot(options: FxbotOptions) {
     taken: () => mcp.prefixes(),
     listedOwner: registry.listedOwner,
     listedDocs: registry.listedDocs,
+    listedTier: registry.listedTier,
     version,
     breaks: registry.breaks,
     chatOf: async (sessionId) => {
@@ -1441,7 +1442,12 @@ export async function createFxbot(options: FxbotOptions) {
       : isSkill(ref)
         ? registry.ourSkill(ref.skill)
         : "registry" in ref && ref.from === "fxbot" && (await registry.lookup(String(ref.registry), "fxbot"));
-    if (!listed) fail(400, "fxbot doesn't vet this plugin. To add it, turn on Show unvetted plugins in Plugins, on Browse.");
+    if (!listed) fail(400, "This plugin isn't on fxbot's list. To add it, turn on Show unlisted plugins in Plugins, on Browse.");
+  }
+  // A plugin with its label, as the list gives it. The packages come along so a server a plugin brought gets none.
+  async function labeled<P extends Promise<Plugin>>(plugin: P): Promise<Awaited<P>> {
+    const one = await plugin;
+    return (await registry.tiered([one, ...packages.list().filter((p) => p.id !== one.id)]))[0] as Awaited<P>;
   }
 
   // A turn left open by a process that died waits for the session's next prompt unless resumed.
@@ -1727,11 +1733,12 @@ export async function createFxbot(options: FxbotOptions) {
     },
 
     // Plugins: MCP servers, skills, and packages, one list. Adding one takes the `hash` its preview showed, and fails if
-    // it changed since. Secrets are write-only; a listed plugin says only whether it holds them.
+    // it changed since. Secrets are write-only; a listed plugin says only whether it holds them. Each plugin returned
+    // carries its label, as in the list.
     plugins: {
       // With what the registry says about each server now: its details, and a mark when it has a newer version, or is
       // deprecated or gone. Skills and packages carry their marks from the hourly check of their repositories.
-      list: async (): Promise<Plugin[]> => [...(await registry.decorate(await mcp.list())), ...skills.list(), ...packages.list()],
+      list: async (): Promise<Plugin[]> => registry.tiered([...(await registry.decorate(await mcp.list())), ...skills.list(), ...packages.list()]),
       // fxbot's list and GitHub's registry, and with `everything`, the official one's own search too. Skills: fxbot's
       // skills list, then skills.sh's.
       // Until unvetted plugins show, only fxbot's lists, and no registry is asked.
@@ -1742,23 +1749,23 @@ export async function createFxbot(options: FxbotOptions) {
         return registry.search(q, { ...options, vetted: only });
       },
       preview: async (ref: PluginRef) => (await allowed(ref), isRepo(ref) ? packages.preview(ref) : isSkill(ref) ? skills.preview(ref) : mcp.preview(ref)),
-      add: async (ref: PluginRef, hash: string) => (await allowed(ref), isRepo(ref) ? packages.add(ref, hash) : isSkill(ref) ? skills.add(ref, hash) : mcp.add(ref, hash)),
-      update: (id: string, hash: unknown) => (packages.has(id) ? packages.update(id, hash) : skills.has(id) ? skills.update(id, hash) : mcp.update(id, hash)),
+      add: async (ref: PluginRef, hash: string) => (await allowed(ref), labeled(isRepo(ref) ? packages.add(ref, hash) : isSkill(ref) ? skills.add(ref, hash) : mcp.add(ref, hash))),
+      update: (id: string, hash: unknown) => labeled(packages.has(id) ? packages.update(id, hash) : skills.has(id) ? skills.update(id, hash) : mcp.update(id, hash)),
       change: (id: string, input: { enabled?: boolean; bots?: "all" | "each"; allowed?: string[] }) =>
-        packages.has(id) ? packages.change(id, input) : skills.has(id) ? skills.change(id, input) : mcp.change(id, input),
+        labeled(packages.has(id) ? packages.change(id, input) : skills.has(id) ? skills.change(id, input) : mcp.change(id, input)),
       remove: (id: string) => (packages.has(id) ? packages.remove(id) : skills.has(id) ? skills.remove(id) : mcp.remove(id)),
-      setSecrets: (id: string, input: PluginSecrets) => mcp.setSecrets(id, input),
+      setSecrets: (id: string, input: PluginSecrets) => labeled(mcp.setSecrets(id, input)),
       // A bot's own switch, which wins over the plugin's `bots`: on for a plugin for chosen bots, or off for one for all.
       async forBot(profileId: string, pluginId: string, enabled: boolean) {
         await get(profileId);
-        return packages.has(pluginId) ? packages.forBot(profileId, pluginId, enabled) : skills.has(pluginId) ? skills.forBot(profileId, pluginId, enabled) : mcp.forBot(profileId, pluginId, enabled);
+        return labeled(packages.has(pluginId) ? packages.forBot(profileId, pluginId, enabled) : skills.has(pluginId) ? skills.forBot(profileId, pluginId, enabled) : mcp.forBot(profileId, pluginId, enabled));
       },
       // A plugin's recent log lines and errors.
       log: (id: string) => packages.log(id),
       // An installed package's page, from the files it runs.
       contents: (id: string) => packages.contents(id),
       // A plugin's settings. Secrets are write-only.
-      configure: (id: string, settings: Record<string, unknown>) => packages.configure(id, settings),
+      configure: (id: string, settings: Record<string, unknown>) => labeled(packages.configure(id, settings)),
       // One of an installed skill's files, to read on its page.
       readSkill: (id: string, file: unknown) => skills.read(id, file),
       // Checks the skills' and plugins' repositories now, as the hourly check does, and marks what changed there.

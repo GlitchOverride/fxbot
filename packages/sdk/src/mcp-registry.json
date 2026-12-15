@@ -1,6 +1,8 @@
 {
-  "servers": [
+  "servers": [],
+  "listed": [
     {
+      "by": "shadowcodex",
       "server": {
         "name": "org.alphaxiv/alphaxiv",
         "title": "alphaXiv",
@@ -11,6 +13,7 @@
       }
     },
     {
+      "by": "shadowcodex",
       "server": {
         "name": "cloud.keirolabs/keiro",
         "title": "Keiro",

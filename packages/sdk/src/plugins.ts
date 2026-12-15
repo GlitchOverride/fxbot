@@ -12,7 +12,7 @@ import { fitSaid, unfit, type PluginBreak } from "./plugin-fit.ts";
 import { createSecrets } from "./secrets.ts";
 import { parseSkill, skillProblem, type CarriedSkill, type Row } from "./skills.ts";
 import { botSwitches, newId, type PluginRecord, type Store } from "./store.ts";
-import type { PluginMark, PackagePlugin, PluginPage, PackagePreview, RepoRef, PluginSetting, PackageSource, SkillFile } from "./types.ts";
+import type { PluginMark, PackagePlugin, PluginPage, PackagePreview, RepoRef, PluginSetting, PackageSource, SkillFile, Tier } from "./types.ts";
 
 const fail = (status: 400 | 404 | 409 | 502, message: string): never => {
   throw Object.assign(new Error(message), { status });
@@ -58,6 +58,8 @@ export type Manifest = {
 // A plugin from GitHub keeps its files' list, for what an update changes, and the MCP servers it added.
 type Config = Manifest & { files?: SkillFile[]; servers?: string[] };
 type PackageRecord = PluginRecord<Config> & { kind: "package"; source: PackageSource };
+// The GitHub repository a plugin came from, for a takedown that names one. None for a checkout's folder.
+const repoOf = (record: PackageRecord) => ("repo" in record.source ? record.source.repo : undefined);
 type Route = { method: string; path: string; parts: string[]; handler: PluginRoute };
 type Socket = { path: string; parts: string[]; handler: PluginSocketHandler };
 // `open` holds its sockets that are open now, which close when it unloads.
@@ -264,6 +266,8 @@ export async function createPlugins(options: {
   listedOwner: (name: string) => string | undefined;
   // Its page in fxbot's docs, from fxbot's list.
   listedDocs: (source: PackageSource, name: string) => string | undefined;
+  // Its label, from fxbot's list. Optional, for an app that has no list.
+  listedTier?: (source: PackageSource) => Tier | undefined;
   /** The running version, and what fxbot's releases broke for plugins. */
   version: string;
   breaks: () => PluginBreak[];
@@ -273,7 +277,7 @@ export async function createPlugins(options: {
   /** fxbot's event stream (events.ts), which reaches the plugins with an `event` hook. */
   events?: Events;
 }) {
-  const { store, databaseUrl, secretKey, dataDir, archives, dirs, taken, onChange, host, listedOwner, listedDocs, version, breaks } = options;
+  const { store, databaseUrl, secretKey, dataDir, archives, dirs, taken, onChange, host, listedOwner, listedDocs, listedTier, version, breaks } = options;
   // Settings, secret or not, are sealed together, as an MCP server's header values are.
   const secrets = createSecrets(store.sql, secretKey, "plugin_secrets");
   const plugins = new Map<string, Package>();
@@ -423,7 +427,7 @@ export async function createPlugins(options: {
     const skipped = [...all.skipped].filter(([p]) => inside(p)).map(([p, why]) => ({ path: relative(p), why }));
     const { page, manifest } = pageOf(files, skipped, { repo, path, commit: at, from: ref.from === "fxbot" ? "fxbot" : "github" }, `${repo}${path ? `/${path}` : ""}`);
     if (page.error) return { page, files };
-    const problem = unfit(manifest!, page.code.map((p) => page.texts[p]).join("\n"), version, breaks());
+    const problem = unfit(manifest!, page.code.map((p) => page.texts[p]).join("\n"), version, breaks(), repo);
     if (problem) return { page: { ...page, error: fitSaid(problem, version), unfit: true, ...("needs" in problem ? { needsFxbot: problem.needs } : {}) }, files };
     // An installed plugin's page says what an update changes.
     const installed = [...plugins.values()].find(({ record: r }) => "repo" in r.source && r.source.repo === repo && r.source.path === path);
@@ -458,6 +462,7 @@ export async function createPlugins(options: {
       skills: [],
       needs: [],
       servers: [],
+      ...(listedTier?.(source) ? { tier: listedTier(source) } : {}),
     };
     const byPath = new Map(files);
     if (!byPath.has("plugin.json")) return { page: { ...page, error: `${where} has no plugin.json${"commit" in source ? ` at ${source.commit.slice(0, 7)}` : ""}.` } };
@@ -624,7 +629,7 @@ export async function createPlugins(options: {
   async function load(plugin: Package) {
     const { record } = plugin;
     // Before its migrations and its code. A local plugin's author is at the keyboard, and a branch's version trails it.
-    const problem = unfit(record.config, await codeOf(record), version, breaks());
+    const problem = unfit(record.config, await codeOf(record), version, breaks(), repoOf(record));
     const why = problem && fitSaid(problem, version);
     plugin.unsupported = "repo" in record.source ? why : undefined;
     if (why) write(plugin, plugin.unsupported ? why : `${why} It's local, so it runs.`);
@@ -1202,7 +1207,7 @@ export async function createPlugins(options: {
     async recheck() {
       for (const plugin of plugins.values()) {
         const { record } = plugin;
-        if (!record.enabled || !("repo" in record.source) || Boolean(unfit(record.config, await codeOf(record), version, breaks())) === Boolean(plugin.unsupported)) continue;
+        if (!record.enabled || !("repo" in record.source) || Boolean(unfit(record.config, await codeOf(record), version, breaks(), repoOf(record))) === Boolean(plugin.unsupported)) continue;
         await unload(plugin);
         await load(plugin);
         onChange();
@@ -1211,7 +1216,7 @@ export async function createPlugins(options: {
     // The plugins running now that wouldn't on a version of fxbot, for Settings to say before an update.
     async wontRun(next: string) {
       const running = [...plugins.values()].filter(({ record, loaded }) => loaded && "repo" in record.source);
-      const stops = await Promise.all(running.map(async ({ record }) => Boolean(unfit(record.config, await codeOf(record), next, breaks()))));
+      const stops = await Promise.all(running.map(async ({ record }) => Boolean(unfit(record.config, await codeOf(record), next, breaks(), repoOf(record)))));
       return running.filter((_, i) => stops[i]).map(({ record }) => record.name);
     },
 

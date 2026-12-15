@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { validBreak, type PluginBreak } from "./plugin-fit.ts";
 import type { Sql } from "./store.ts";
-import type { McpCard, RegistryFrom, RegistryInfo, PluginMark, McpSearch, PackageCard, PackageSearch, PackageSource, SkillCard, SkillSearch } from "./types.ts";
+import type { McpCard, RegistryFrom, RegistryInfo, Plugin, PluginMark, McpSearch, PackageCard, PackageSearch, PackageSource, SkillCard, SkillSearch, Tier } from "./types.ts";
 
 type Fetch = typeof fetch;
 const hour = 60 * 60 * 1000;
@@ -10,6 +10,17 @@ const official = "io.modelcontextprotocol.registry/official";
 const publisher = "io.modelcontextprotocol.registry/publisher-provided";
 // fxbot's own list is kept under this source, whichever copy it came from.
 const ours = "fxbot";
+// Each of fxbot's lists has its own key for fxbot's own entries, which releases before 0.16.0 show as fxbot's picks,
+// and `listed`, for everyone else's, which they don't read (docs/phases/listings.md). Only an entry from this repository
+// is Official: one under the old key from anywhere else is left out, and logged, so no copy of the lists can call
+// another repository's plugin fxbot's own.
+const officialRepo = "iammrduncan/fxbot";
+const isOfficialRepo = (repo: unknown) => typeof repo === "string" && repo.replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, "").toLowerCase() === officialRepo;
+function ownOnly<T>(entries: T[], key: string, repo: (e: T) => unknown, name: (e: T) => string) {
+  return entries.filter((e) => isOfficialRepo(repo(e)) || void console.error(`fxbot's list has ${name(e)} under "${key}", which is only for fxbot's own; it's left out. Its place is "listed".`));
+}
+// Where a server of fxbot's list keeps its label, in its own `_meta`, as it's stored.
+const listing = "sh.fxbot/listing";
 
 // A registry entry as the v0.1 API serves it, as far as fxbot reads it.
 export type Entry = {
@@ -24,7 +35,9 @@ export type Entry = {
     packages?: unknown[];
     _meta?: Record<string, { github?: { displayName?: string; stargazerCount?: number; license?: string; homepageUrl?: string; readme?: string } } | undefined>;
   };
-  _meta?: Record<string, { status?: string } | undefined>;
+  _meta?: Record<string, { status?: string; tier?: Tier } | undefined>;
+  // In fxbot's list, the GitHub account that asked for a listed server.
+  by?: string;
 };
 
 const github = (entry: Entry) => entry.server._meta?.[publisher]?.github;
@@ -57,6 +70,9 @@ export function infoOf(entry: Entry, from: RegistryFrom): RegistryInfo {
   };
 }
 
+// A server's label: one from fxbot's list is Official or Listed as its copy of the list said, and any other Unlisted.
+const tierOf = (entry: Entry, from: RegistryFrom = "fxbot"): Tier => (from !== "fxbot" ? "unlisted" : entry._meta?.[listing]?.tier === "official" ? "official" : "listed");
+
 export function cardOf(entry: Entry, from: RegistryFrom): McpCard {
   const info = infoOf(entry, from);
   const remote = entry.server.remotes?.find((r) => r.type === "streamable-http" || r.type === "sse");
@@ -65,6 +81,7 @@ export function cardOf(entry: Entry, from: RegistryFrom): McpCard {
     ...info,
     kind: "mcp",
     iconKey: entry.server.name,
+    tier: tierOf(entry, from),
     ...(host ? { url: remote!.url, host } : {}),
     ...(host && info.domain ? { hostMatches: host === info.domain || host.endsWith(`.${info.domain}`) } : {}),
     ...(remote?.headers?.some((h) => h.isSecret) ? { needs: "key" as const } : {}),
@@ -72,16 +89,32 @@ export function cardOf(entry: Entry, from: RegistryFrom): McpCard {
   };
 }
 
-// fxbot's own list, as this release shipped it: one page of the registry's `/v0.1/servers`, in its format.
-const shipped = () => (JSON.parse(readFileSync(new URL("./mcp-registry.json", import.meta.url), "utf8")) as { servers: Entry[] }).servers;
+// A copy of fxbot's servers list, `servers` and then `listed`, each in the format of one page of the registry's
+// `/v0.1/servers`, and each entry marked with its label.
+function serversOf(page: { servers?: unknown; listed?: unknown }): Entry[] {
+  const mark = (entry: Entry, tier: Tier): Entry => ({ ...entry, _meta: { ...entry._meta, [listing]: { tier } } });
+  const own = Array.isArray(page.servers) ? ownOnly((page.servers as Entry[]).filter(valid), "servers", (e) => e.server.repository?.url, (e) => e.server.name).map((e) => mark(e, "official")) : [];
+  return [...own, ...(Array.isArray(page.listed) ? (page.listed as Entry[]).filter(valid).map((e) => mark(e, "listed")) : [])];
+}
+// fxbot's own list, as this release shipped it.
+const shipped = () => serversOf(JSON.parse(readFileSync(new URL("./mcp-registry.json", import.meta.url), "utf8")));
 
 // A skill as skills.sh lists it, `<owner>/<repo>/<skillId>` from a GitHub repository. fxbot's skills list adds a
 // description, which skills.sh doesn't give.
-export type SkillEntry = { id: string; source: string; skillId: string; name: string; description?: string; installs?: number };
+// `tier` is fxbot's, from the key it's under, and `by` the GitHub account that asked for a listed one.
+export type SkillEntry = { id: string; source: string; skillId: string; name: string; description?: string; installs?: number; tier?: Tier; by?: string };
 const skillId = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/;
 const skillEntry = (e: SkillEntry) =>
   typeof e?.id === "string" && skillId.test(e.id) && e.id === `${e.source}/${e.skillId}` && typeof e.name === "string" && (e.description === undefined || typeof e.description === "string");
-const shippedSkills = () => (JSON.parse(readFileSync(new URL("./skills-registry.json", import.meta.url), "utf8")) as { skills: SkillEntry[] }).skills.filter(skillEntry);
+// A copy of fxbot's skills list: `skills`, then `listed`, each labeled, a skill once.
+function skillsOf(page: { skills?: unknown; listed?: unknown }): SkillEntry[] {
+  const all = [
+    ...(Array.isArray(page.skills) ? ownOnly((page.skills as SkillEntry[]).filter(skillEntry), "skills", (e) => e.source, (e) => e.id).map((e) => ({ ...e, tier: "official" as const })) : []),
+    ...(Array.isArray(page.listed) ? (page.listed as SkillEntry[]).filter(skillEntry).map((e) => ({ ...e, tier: "listed" as const })) : []),
+  ];
+  return all.filter((e, i) => all.findIndex((other) => other.id === e.id) === i);
+}
+const shippedSkills = () => skillsOf(JSON.parse(readFileSync(new URL("./skills-registry.json", import.meta.url), "utf8")));
 const skillCard = (e: SkillEntry, from: SkillCard["from"]): SkillCard => ({
   kind: "skill",
   id: e.id,
@@ -89,20 +122,32 @@ const skillCard = (e: SkillEntry, from: SkillCard["from"]): SkillCard => ({
   iconKey: `${e.source.split("/")[0]}/${e.skillId}`,
   repository: e.source,
   from,
+  tier: from === "fxbot" ? (e.tier ?? "listed") : "unlisted",
   ...(e.description ? { description: e.description.slice(0, 1024) } : {}),
   ...(typeof e.installs === "number" ? { installs: e.installs } : {}),
 });
 
 // A plugin in fxbot's plugins list: its GitHub repository, and the folder it is in, if it isn't the repository's root.
-// `docs` is its page in fxbot's docs, a path on fxbot.sh.
-export type PluginEntry = { name: string; description: string; repo: string; path?: string; note?: string; docs?: string };
-// Only a path in fxbot's docs goes to the page, as a link. Anything else is left out, and the entry stays.
-const docsOf = (e?: PluginEntry) => (typeof e?.docs === "string" && /^\/docs\/[a-z0-9/#-]{1,200}$/.test(e.docs) ? e.docs : undefined);
+// `docs` is its page in fxbot's docs, a path on fxbot.sh. `tier` is fxbot's, and `by` who asked for a listed one.
+export type PluginEntry = { name: string; description: string; repo: string; path?: string; note?: string; docs?: string; tier?: Tier; by?: string };
+// Only a path in fxbot's docs goes to the page, as a link, and only for one of fxbot's own. Anything else is left out,
+// and the entry stays.
+const docsOf = (e?: PluginEntry) => (e?.tier === "official" && typeof e.docs === "string" && /^\/docs\/[a-z0-9/#-]{1,200}$/.test(e.docs) ? e.docs : undefined);
 const pluginEntry = (e: PluginEntry) =>
   typeof e?.name === "string" && typeof e.description === "string" && typeof e.repo === "string" && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(e.repo) && (e.path === undefined || typeof e.path === "string");
 const shippedBreaks = () => (JSON.parse(readFileSync(new URL("./plugin-breaks.json", import.meta.url), "utf8")) as { breaks: PluginBreak[] }).breaks.filter(validBreak);
-const shippedList = () => JSON.parse(readFileSync(new URL("./plugins-registry.json", import.meta.url), "utf8")) as { plugins: PluginEntry[]; essentials: string[] };
-const shippedPlugins = () => shippedList().plugins.filter(pluginEntry);
+const shippedList = () => JSON.parse(readFileSync(new URL("./plugins-registry.json", import.meta.url), "utf8")) as { plugins: PluginEntry[]; listed?: PluginEntry[]; essentials: string[] };
+// A copy of fxbot's plugins list: `plugins`, fxbot's own, then `listed`, a name once.
+function pluginsOf(page: { plugins?: unknown; listed?: unknown }): PluginEntry[] {
+  const all = [
+    ...(Array.isArray(page.plugins) ? ownOnly((page.plugins as PluginEntry[]).filter(pluginEntry), "plugins", (e) => e.repo, (e) => e.name).map((e) => ({ ...e, tier: "official" as const })) : []),
+    ...(Array.isArray(page.listed) ? (page.listed as PluginEntry[]).filter(pluginEntry).map((e) => ({ ...e, tier: "listed" as const })) : []),
+  ];
+  return all.filter((e, i) => all.findIndex((other) => other.name === e.name) === i);
+}
+const shippedPlugins = () => pluginsOf(shippedList());
+// The three lists as fxbot reads them, each entry labeled, for scripts/check-listings.mjs.
+export const listsOf = (pages: { plugins: object; servers: object; skills: object }) => ({ plugins: pluginsOf(pages.plugins), servers: serversOf(pages.servers), skills: skillsOf(pages.skills) });
 
 // Three sources of MCP servers. fxbot's own list ships with each release, and with `fxbotUrl`, its published copy
 // replaces it every hour. GitHub's registry is mirrored into Postgres every hour, so that search stays on this
@@ -155,6 +200,7 @@ export function createRegistry({
   const searches = new Map<string, { at: number; cards: McpCard[] }>();
   const latest = new Map<string, { at: number; entry: Entry | null | undefined }>();
   const get = (url: string | URL) => fetch(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  const listedTier = (source: PackageSource): Tier | undefined => ("repo" in source ? (ourPackage(`${source.repo}${source.path ? `/${source.path}` : ""}`)?.tier ?? "unlisted") : undefined);
   const ourPackage = (ref: string) => ourPlugins.find((e) => `${e.repo}${e.path ? `/${e.path}` : ""}`.toLowerCase() === ref.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, "").toLowerCase());
 
   function waitFrom(res: Response) {
@@ -190,9 +236,9 @@ export function createRegistry({
     try {
       const res = await get(fxbotUrl);
       if (!res.ok) throw new Error(`fxbot's list answered HTTP ${res.status}.`);
-      const page = (await res.json()) as { servers?: unknown };
+      const page = (await res.json()) as { servers?: unknown; listed?: unknown };
       if (!Array.isArray(page.servers)) throw new Error("fxbot's list has no servers.");
-      await replaceList(page.servers);
+      await replaceList(serversOf(page));
       await sql`insert into registry_syncs (source, synced_at, error) values (${ours}, now(), null) on conflict (source) do update set synced_at = excluded.synced_at, error = null`;
     } catch (error) {
       const message = error instanceof Error && error.name !== "TimeoutError" ? error.message : "fxbot's list didn't answer.";
@@ -200,7 +246,7 @@ export function createRegistry({
     }
   }
   // fxbot's list as stored, or as shipped before its first sync.
-  async function listed() {
+  async function stored() {
     const rows = await sql<{ entry: Entry }[]>`select entry from registry_entries where source = ${ours}`;
     return new Map((rows.length ? rows.map((r) => r.entry) : fxbotList.filter(valid)).map((e) => [e.server.name, e]));
   }
@@ -209,8 +255,8 @@ export function createRegistry({
   async function syncSkills() {
     if (!fxbotSkillsUrl) return;
     const res = await get(fxbotSkillsUrl).catch(() => null);
-    const page = res?.ok ? ((await res.json().catch(() => null)) as { skills?: unknown } | null) : null;
-    if (Array.isArray(page?.skills)) ourSkills = (page.skills as SkillEntry[]).filter(skillEntry);
+    const page = res?.ok ? ((await res.json().catch(() => null)) as { skills?: unknown; listed?: unknown } | null) : null;
+    if (Array.isArray(page?.skills)) ourSkills = skillsOf(page);
     else console.error(`fxbot's skills list didn't answer${res ? ` (HTTP ${res.status})` : ""}; keeping the one it had.`);
   }
 
@@ -245,8 +291,8 @@ export function createRegistry({
   async function syncPlugins() {
     if (!fxbotPluginsUrl) return;
     const res = await get(fxbotPluginsUrl).catch(() => null);
-    const page = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown; essentials?: unknown[] } | null) : null;
-    if (Array.isArray(page?.plugins)) ourPlugins = (page.plugins as PluginEntry[]).filter(pluginEntry);
+    const page = res?.ok ? ((await res.json().catch(() => null)) as { plugins?: unknown; listed?: unknown; essentials?: unknown[] } | null) : null;
+    if (Array.isArray(page?.plugins)) ourPlugins = pluginsOf(page);
     else console.error(`fxbot's plugins list didn't answer${res ? ` (HTTP ${res.status})` : ""}; keeping the one it had.`);
     if (Array.isArray(page?.essentials)) ourEssentials = page.essentials.filter((name) => typeof name === "string");
   }
@@ -308,7 +354,7 @@ export function createRegistry({
   // updated between syncs isn't marked with an older version.
   async function lookup(name: string, from: RegistryFrom, version = "latest"): Promise<Entry | null> {
     if (from === "fxbot") {
-      const entry = (await listed()).get(name);
+      const entry = (await stored()).get(name);
       return entry && (version === "latest" || version === entry.server.version) ? entry : null;
     }
     const res = await get(`${from === "official" ? everythingUrl : mirrorUrl}/v0.1/servers/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}`);
@@ -372,7 +418,7 @@ export function createRegistry({
       const rows = names.length ? await sql<{ name: string; entry: Entry }[]>`select name, entry from registry_entries where source = ${mirrorUrl} and name in ${sql(names)}` : [];
       const [state] = await sql<{ syncedAt: Date | null }[]>`select synced_at from registry_syncs where source = ${mirrorUrl}`;
       const mirrored = new Map(rows.map((r) => [r.name, r.entry]));
-      const ourList = plugins.some((a) => a.source?.from === "fxbot") ? await listed() : new Map<string, Entry>();
+      const ourList = plugins.some((a) => a.source?.from === "fxbot") ? await stored() : new Map<string, Entry>();
       return Promise.all(
         plugins.map(async (addon): Promise<T & { info?: RegistryInfo; mark?: PluginMark }> => {
           const { source } = addon;
@@ -389,6 +435,22 @@ export function createRegistry({
           return { ...addon, info, ...(mark ? { mark } : {}) };
         }),
       );
+    },
+    // Each installed plugin's label, from where it came from and fxbot's list now: one taken off the list is Unlisted,
+    // and keeps running. A checkout's folder has none, and neither has a server a plugin brought, which goes with it.
+    async tiered<T extends Plugin>(plugins: T[]): Promise<T[]> {
+      const servers = plugins.some((p) => p.kind === "mcp" && p.source) ? await stored() : new Map<string, Entry>();
+      const brought = new Set(plugins.flatMap((p) => (p.kind === "package" ? p.servers : [])));
+      const tierOfPlugin = (p: Plugin): Tier | undefined => {
+        if (brought.has(p.id)) return undefined;
+        if (p.kind === "package") return listedTier(p.source);
+        if (p.kind === "skill") return ourSkills.find((e) => e.id === p.source.skill)?.tier ?? "unlisted";
+        return p.source && servers.has(p.source.registry) ? tierOf(servers.get(p.source.registry)!) : "unlisted";
+      };
+      return plugins.map((p) => {
+        const tier = tierOfPlugin(p);
+        return tier ? { ...p, tier } : p;
+      });
     },
     // fxbot's skills that match first, all of them with no words, then skills.sh's for 2 characters or more. A skill on
     // both shows once, as fxbot's.
@@ -416,6 +478,9 @@ export function createRegistry({
     // checkout's folder.
     listedDocs: (source: PackageSource, name: string) =>
       docsOf("repo" in source ? ourPackage(`${source.repo}${source.path ? `/${source.path}` : ""}`) : ourPlugins.find((e) => e.name === name)),
+    // A package's label, by its repository and folder: Official or Listed on fxbot's list now, else Unlisted. None for
+    // a checkout's folder.
+    listedTier,
     // What releases broke for plugins, and a call for when the published list changes that.
     breaks: () => ourBreaks,
     onBreaks: (call: () => void) => void (breaksChanged = call),
@@ -424,8 +489,8 @@ export function createRegistry({
       const words = typeof q === "string" ? q.trim().toLowerCase().slice(0, 100) : "";
       const cards = ourPlugins
         .filter((e) => !words || [e.name, e.repo, e.description].some((t) => t.toLowerCase().includes(words)))
-        .map((e): PackageCard => ({ kind: "package", name: e.name.slice(0, 64), iconKey: `${e.repo.split("/")[0]}/${e.name}`, description: e.description.slice(0, 1024), ref: `${e.repo}${e.path ? `/${e.path}` : ""}`, from: "fxbot", ...(typeof e.note === "string" ? { note: e.note.slice(0, 200) } : {}), ...(docsOf(e) ? { docs: docsOf(e) } : {}) }));
-      return { cards, essentials: ourEssentials.filter((name) => ourPlugins.some((e) => e.name === name)) };
+        .map((e): PackageCard => ({ kind: "package", name: e.name.slice(0, 64), iconKey: `${e.repo.split("/")[0]}/${e.name}`, description: e.description.slice(0, 1024), ref: `${e.repo}${e.path ? `/${e.path}` : ""}`, from: "fxbot", tier: e.tier ?? "listed", ...(typeof e.note === "string" ? { note: e.note.slice(0, 200) } : {}), ...(docsOf(e) ? { docs: docsOf(e) } : {}) }));
+      return { cards, essentials: ourEssentials.filter((name) => ourPlugins.some((e) => e.name === name && e.tier === "official")) };
     },
     close: () => clearInterval(timer),
   };

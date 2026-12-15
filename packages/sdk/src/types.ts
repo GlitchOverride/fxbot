@@ -284,7 +284,11 @@ export type SignInStatus = { status: "waiting" | "done" | "failed"; provider?: s
 // bot but those in `off`, and "each" only those in `on` (`pluginReaches`). `status` says what it waits for, if anything.
 // A mark is what the hourly check found.
 // `iconKey` is who made it and its name, `creator/name`, which a page draws with `pluginIcon` (plugin-icon.ts).
-type PluginCommon = { id: string; name: string; iconKey: string; enabled: boolean; bots: "all" | "each"; on: string[]; off: string[]; status: string; mark?: PluginMark };
+// Who made a plugin, and what fxbot checked (docs/phases/listings.md): "official" is fxbot's own, from its repository;
+// "listed" is someone else's on fxbot's list, which fxbot hasn't reviewed; "unlisted" is anything else. Since 0.16.0.
+export type Tier = "official" | "listed" | "unlisted";
+// `tier` is worked out from where an installed plugin came from and fxbot's list now; a checkout's folder has none.
+type PluginCommon = { id: string; name: string; iconKey: string; enabled: boolean; bots: "all" | "each"; on: string[]; off: string[]; status: string; mark?: PluginMark; tier?: Tier };
 // Whether a plugin is for a bot, from its `bots` and the bot's own switch. Whether it's on at all is its `enabled`.
 export const pluginReaches = (plugin: Pick<PluginCommon, "bots" | "on" | "off">, bot: string) => (plugin.bots === "all" ? !plugin.off.includes(bot) : plugin.on.includes(bot));
 // A remote MCP server. `auth` is how it signs in: not at all, with headers whose values fxbot keeps sealed, or with
@@ -379,15 +383,17 @@ export type PackagePreview = {
   /** Its MCP servers. Remote ones are added with it; one that runs a command isn't used yet. */
   servers: { name: string; url?: string; used: boolean }[];
   changed?: { path: string; change: "changed" | "added" | "removed" }[];
+  /** Its label, from fxbot's list now, since 0.16.0. None for a checkout's folder. */
+  tier?: Tier;
   error?: string;
   /** It can't run on this fxbot, which `error` says, and `needsFxbot` is the fxbot it needs, if a newer one would do. */
   unfit?: boolean;
   needsFxbot?: string;
 };
-// A plugin in fxbot's own list.
+// A plugin in fxbot's own list, Official or Listed.
 // `note` is what the owner should know before adding it, such as that it changes the machine. `docs` is its page in
 // fxbot's docs, a path on fxbot.sh, since 0.9.0.
-export type PackageCard = { kind: "package"; name: string; iconKey: string; description: string; ref: string; from: "fxbot"; note?: string; docs?: string };
+export type PackageCard = { kind: "package"; name: string; iconKey: string; description: string; ref: string; from: "fxbot"; tier: Tier; note?: string; docs?: string };
 // `essentials` is the pack fxbot recommends, by name, in the order to add them, whatever the search matched.
 export type PackageSearch = { cards: PackageCard[]; essentials: string[] };
 // What the page loads for a running plugin: its page code and its CSS, by URL.
@@ -446,13 +452,13 @@ export type RegistryInfo = {
 // A search result. `url` and `host` are its remote's, and `hostMatches` whether it is on the namespace's domain, when
 // the namespace names one. `needs` is "key" when the entry asks for a secret header; a sign-in is learned on its page.
 // `local` runs only on this machine.
-export type McpCard = RegistryInfo & { kind: "mcp"; iconKey: string; url?: string; host?: string; hostMatches?: boolean; needs?: "key"; local?: boolean };
+export type McpCard = RegistryInfo & { kind: "mcp"; iconKey: string; tier: Tier; url?: string; host?: string; hostMatches?: boolean; needs?: "key"; local?: boolean };
 // What the hourly check found about an installed plugin. It changes nothing by itself.
 export type PluginMark = { kind: "update"; version: string } | { kind: "needs"; version: string } | { kind: "deprecated" } | { kind: "removed" };
 // A search's cards, and the mirror's state: when it last synced, and why the last try failed.
 export type McpSearch = { cards: McpCard[]; syncedAt: string | null; error?: string; everythingError?: string };
 // A skill found in fxbot's list or on skills.sh. skills.sh gives installs but no description; fxbot's list gives one.
-export type SkillCard = { kind: "skill"; id: string; name: string; iconKey: string; repository: string; from: SkillSource["from"]; description?: string; installs?: number };
+export type SkillCard = { kind: "skill"; id: string; name: string; iconKey: string; repository: string; from: SkillSource["from"]; tier: Tier; description?: string; installs?: number };
 export type SkillSearch = { cards: SkillCard[]; error?: string };
 // A skill a bot has, as its chat's picker lists it: `$name` in a message, or `/name` at its start, sends it along.
 // `command` is a plugin's command, which goes in the `/` list without being a skill.

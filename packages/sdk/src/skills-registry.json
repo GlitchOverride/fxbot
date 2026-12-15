@@ -1,10 +1,12 @@
 {
-  "skills": [
+  "skills": [],
+  "listed": [
     {
       "id": "humanlayer/skills/show-me",
       "source": "humanlayer/skills",
       "skillId": "show-me",
       "name": "show-me",
+      "by": "shadowcodex",
       "description": "Explains the topic at hand with the smallest picture that makes it clear: a call tree, a file tree, Mermaid, or a diff."
     },
     {
@@ -12,6 +14,7 @@
       "source": "anthropics/skills",
       "skillId": "frontend-design",
       "name": "frontend-design",
+      "by": "shadowcodex",
       "description": "Direction for distinctive, intentional interface design: aesthetics, typography, color, and layout."
     },
     {
@@ -19,6 +22,7 @@
       "source": "mattpocock/skills",
       "skillId": "grilling",
       "name": "grilling",
+      "by": "shadowcodex",
       "description": "Interviews you about a plan, decision, or idea, round by round, until it holds up."
     }
   ]
