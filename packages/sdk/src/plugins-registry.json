@@ -149,5 +149,12 @@
       "docs": "/docs/how-to/talk-with-your-bots-on-discord/"
     }
   ],
-  "listed": []
+  "listed": [
+    {
+      "name": "spudguard",
+      "description": "Check SpudGuard sensors, cases, and Black-Box recordings with your bots. Read-only by default, with optional inspection requests and advisory notes; bots cannot approve or run containment.",
+      "repo": "ThePotatoLordsLaboratory/fxbot-plugin-spudguard",
+      "by": "ThePotatoLordsLaboratory"
+    }
+  ]
 }
