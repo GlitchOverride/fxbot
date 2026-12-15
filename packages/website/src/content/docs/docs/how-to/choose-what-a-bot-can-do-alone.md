@@ -61,7 +61,7 @@ To check what tools bring back, for text that tries to give a bot instructions, 
 
 ## What it costs
 
-In **Auto**, each new risky call is one model request of a few hundred tokens, and a few seconds' wait. A busy computer session could be hundreds of them, so a cheaper reviewer and a few rules help. Safe calls, and calls a rule allows, add nothing.
+In **Auto**, each new risky call is one model request of a few hundred tokens, and a few seconds' wait. On [Cerebras](/docs/providers/cerebras/), each also holds up to 4,096 tokens of the key's tokens a minute while it runs, 2,048 at **Low**, so a lower level lets more reviews run at once. A busy computer session could be hundreds of them, so a cheaper reviewer and a few rules help. Safe calls, and calls a rule allows, add nothing.
 
 An open card holds that bot's turn, which takes one of **Turns at once** in **Settings** › **General**.
 
