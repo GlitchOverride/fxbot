@@ -1,7 +1,8 @@
 let react = require("react");
 let _fxbot_app = require("@fxbot/app");
 let react_jsx_runtime = require("react/jsx-runtime");
-// ../../../../../tmp/claude-0/-root-github-fxbot/3274ee40-10eb-4a21-bf36-a21129e8a8fc/scratchpad/dc/fold/page.jsx
+// fxbot/page.jsx
+const most = 5e3;
 const savedSources = "fxbot.console.hidden";
 const savedLevels = "fxbot.console.levels";
 const savedTop = "fxbot.console.top";
@@ -1234,6 +1235,7 @@ function ConsoleScreen() {
 							due: prev
 						});
 					}
+					if (queue.current.length > most) queue.current.splice(0, queue.current.length - most);
 					if (!frameId.current) frameId.current = requestAnimationFrame(play);
 				}
 				setError("");
@@ -1328,7 +1330,7 @@ function ConsoleScreen() {
 					gap: 10,
 					flex: 1,
 					minHeight: 0,
-					padding: "0 12px 12px",
+					padding: "0 12px max(12px, env(safe-area-inset-bottom))",
 					overflow: "hidden"
 				},
 				children: [

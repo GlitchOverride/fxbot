@@ -638,6 +638,8 @@ function ConsoleScreen() {
             prev = Math.max(start + (event.at - base) * squeeze, prev + step);
             queue.current.push({ event, due: prev });
           }
+          // A tab that's hidden plays nothing, so the queue keeps only what the list would.
+          if (queue.current.length > most) queue.current.splice(0, queue.current.length - most);
           if (!frameId.current) frameId.current = requestAnimationFrame(play);
         }
         setError("");
@@ -710,7 +712,7 @@ function ConsoleScreen() {
           Clear
         </Button>
       </Header>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0, padding: "0 12px 12px", overflow: "hidden" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minHeight: 0, padding: "0 12px max(12px, env(safe-area-inset-bottom))", overflow: "hidden" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0, ...(narrow && open ? { maxHeight: "44%" } : {}) }}>
           <button
             type="button"
