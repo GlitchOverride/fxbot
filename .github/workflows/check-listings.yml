@@ -1,0 +1,42 @@
+name: check-listings
+
+# A listing is a pull request from a fork that adds one entry to one of fxbot's lists (docs/phases/listings.md). This
+# runs scripts/check-listings.mjs as it is on main, so the author sees what to fix before the owner looks. The pull
+# request's lists are read with git, as data, and nothing in it runs. It passes or fails, with the script's sentences
+# in its log, and writes nothing back. A pull request can change this file too, and GitHub runs that copy, so the
+# owner's merge stays the gate.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/sdk/src/plugins-registry.json
+      - packages/sdk/src/mcp-registry.json
+      - packages/sdk/src/skills-registry.json
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Check the listing
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git show origin/main:scripts/check-listings.mjs > scripts/check-listings-main.mjs
+          node scripts/check-listings-main.mjs --base "$BASE" --head "$HEAD" --author "$AUTHOR"

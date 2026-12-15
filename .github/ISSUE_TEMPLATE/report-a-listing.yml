@@ -1,0 +1,33 @@
+name: Report a listing
+description: A Listed plugin, skill, or MCP server that does harm, pretends to be someone else's, or is broken or gone.
+title: "Listing report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Listed plugins are other people's, on fxbot's list because their makers asked. fxbot hasn't reviewed their code. The owner reads each report and decides whether a listing comes off the list, or is stopped on every fxbot ([Listings](https://fxbot.sh/sdk/reference/listings/)).
+  - type: input
+    id: listing
+    attributes:
+      label: Listing
+      description: Its name, as its page in fxbot shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: What's wrong
+      options:
+        - It does harm, or does what its listing doesn't say
+        - It pretends to be someone else's
+        - It's broken or gone
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, what it did, and the version of fxbot and of the plugin. Leave out keys and anything private.
+    validations:
+      required: true
