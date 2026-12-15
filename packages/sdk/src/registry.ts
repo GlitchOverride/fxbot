@@ -11,7 +11,7 @@ const publisher = "io.modelcontextprotocol.registry/publisher-provided";
 // fxbot's own list is kept under this source, whichever copy it came from.
 const ours = "fxbot";
 // Each of fxbot's lists has its own key for fxbot's own entries, which releases before 0.16.0 show as fxbot's picks,
-// and `listed`, for everyone else's, which they don't read (docs/phases/listings.md). Only an entry from this repository
+// and `listed`, for everyone else's, which they don't read (docs/_completed/phases/listings.md). Only an entry from this repository
 // is Official: one under the old key from anywhere else is left out, and logged, so no copy of the lists can call
 // another repository's plugin fxbot's own.
 const officialRepo = "iammrduncan/fxbot";

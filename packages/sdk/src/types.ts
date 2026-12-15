@@ -284,7 +284,7 @@ export type SignInStatus = { status: "waiting" | "done" | "failed"; provider?: s
 // bot but those in `off`, and "each" only those in `on` (`pluginReaches`). `status` says what it waits for, if anything.
 // A mark is what the hourly check found.
 // `iconKey` is who made it and its name, `creator/name`, which a page draws with `pluginIcon` (plugin-icon.ts).
-// Who made a plugin, and what fxbot checked (docs/phases/listings.md): "official" is fxbot's own, from its repository;
+// Who made a plugin, and what fxbot checked (docs/_completed/phases/listings.md): "official" is fxbot's own, from its repository;
 // "listed" is someone else's on fxbot's list, which fxbot hasn't reviewed; "unlisted" is anything else. Since 0.16.0.
 export type Tier = "official" | "listed" | "unlisted";
 // `tier` is worked out from where an installed plugin came from and fxbot's list now; a checkout's folder has none.

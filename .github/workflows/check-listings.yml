@@ -1,6 +1,6 @@
 name: check-listings
 
-# A listing is a pull request from a fork that adds one entry to one of fxbot's lists (docs/phases/listings.md). This
+# A listing is a pull request from a fork that adds one entry to one of fxbot's lists (docs/_completed/phases/listings.md). This
 # runs scripts/check-listings.mjs as it is on main, so the author sees what to fix before the owner looks. The pull
 # request's lists are read with git, as data, and nothing in it runs. It passes or fails, with the script's sentences
 # in its log, and writes nothing back. A pull request can change this file too, and GitHub runs that copy, so the

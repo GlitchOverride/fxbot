@@ -1,4 +1,4 @@
-// Checks fxbot's three lists, or a pull request's change to one, before a listing goes live (docs/phases/listings.md):
+// Checks fxbot's three lists, or a pull request's change to one, before a listing goes live (docs/_completed/phases/listings.md):
 // the format every fxbot reads, names, Official only in this repository, what each plugin, skill, or MCP server is
 // where its entry says, that its maker asked, and that its links answer. It reads files and GitHub's API, and runs no
 // code from any repository. Node 22 and nothing else; `gh` for --pr.

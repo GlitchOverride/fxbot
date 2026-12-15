@@ -6,7 +6,7 @@ import { href, origin, repo } from "./site.ts";
 
 // The plugins on fxbot's lists, as the directory at /plugins/ shows them: the packages, servers, and skills on its three
 // lists, which installs read too, so the directory can't disagree with Browse. Each is Official, fxbot's own, from this
-// repository, or Listed, someone else's, which fxbot hasn't reviewed (docs/phases/listings.md). A package in this
+// repository, or Listed, someone else's, which fxbot hasn't reviewed (docs/_completed/phases/listings.md). A package in this
 // repository also shows what its folder holds: its code, skills, settings, and README.
 export type Listed = {
   slug: string; // its page, /plugins/<slug>/

@@ -10,7 +10,7 @@ Anyone can write a plugin and get it listed in fxbot. Labels in search show who 
 - **Getting listed is a pull request** by the plugin's maker that adds an entry to one of fxbot's lists. A workflow checks the entry and who asked. The owner merges it to `main`, and every fxbot sees it within the hour, as fxbot.sh publishes the lists.
 - **Guides for plugin authors:** how to make a plugin's repository, publish it, and get it listed, and what a listing promises.
 
-Status: planned on 2026-12-14 at the owner's word, not built. Researched the same day against fxbot's release/0.16.0 at `02d8101`, the references in the [research directive](../research-directive.md), every one of them by 2026-12-15, and other plugin catalogs (dated below).
+Status: planned on 2026-12-14 at the owner's word, and built on 2026-12-15 on release/0.16.0, to `7c06f54`, not pushed: see [What the build changed](#what-the-build-changed). Researched the same day against fxbot's release/0.16.0 at `02d8101`, the references in the [research directive](../../research-directive.md), every one of them by 2026-12-15, and other plugin catalogs (dated below).
 
 ## What the owner asked
 
@@ -248,41 +248,41 @@ What it costs the owner of fxbot: a listing PR is one entry and the script's ans
 - **Out of scope:** the ideas for later, above.
 
 **M1. The lists and the SDK**
-- [ ] `listed` in each list file, read from the shipped copy and each hourly copy. `servers` stays, empty.
-- [ ] alphaXiv, Keiro, and the three skills move to `listed`, each with `by`.
-- [ ] `tier` on every card, and on each installed plugin, worked out from its source and today's list.
-- [ ] A published `plugins` entry outside this repository is dropped and logged, never Official.
-- [ ] `allowed()` takes Listed with the switch off, refuses Unlisted, and says so in the new words.
-- [ ] A `plugin-breaks.json` line takes an optional `repo`, and stops only that repository's plugin.
-- [ ] `npm run typecheck` passes.
+- [x] `listed` in each list file, read from the shipped copy and each hourly copy. `servers` stays, empty.
+- [x] alphaXiv, Keiro, and the three skills move to `listed`, each with `by`.
+- [x] `tier` on every card, and on each installed plugin, worked out from its source and today's list.
+- [x] A published `plugins` entry outside this repository is dropped and logged, never Official.
+- [x] `allowed()` takes Listed with the switch off, refuses Unlisted, and says so in the new words.
+- [x] A `plugin-breaks.json` line takes an optional `repo`, and stops only that repository's plugin.
+- [x] `npm run typecheck` passes.
 
 **M2. Browse and the pages**
-- [ ] Browse shows Essentials, Official, and Listed, each card with its badge, and search filters each.
-- [ ] A Listed plugin's, server's, and skill's page says "Made by <maker>. fxbot hasn't reviewed its code." beside **Read**, with **Report**, and **Add** adds it with the switch off. Its **Update to** page says the same. An Official page says "Made by fxbot."
-- [ ] **Report** opens the issue form with the listing's name filled in.
-- [ ] **Show unlisted plugins** shows the rest, each **Unlisted**, with its source. "Official registry" reads "MCP Registry" everywhere.
-- [ ] Installed shows each plugin's badge. A plugin taken off the published list shows **Unlisted** after the next hourly read, and keeps running.
-- [ ] `npm run build` passes. Look at Browse on a phone's width and a desktop's, light and dark.
+- [x] Browse shows Essentials, Official, and Listed, each card with its badge, and search filters each.
+- [x] A Listed plugin's, server's, and skill's page says "Made by <maker>. fxbot hasn't reviewed its code." beside **Read**, with **Report**, and **Add** adds it with the switch off. Its **Update to** page says the same. An Official page says "Made by fxbot." *The **Update to** page in code only: see the build notes.*
+- [x] **Report** opens the issue form with the listing's name filled in.
+- [x] **Show unlisted plugins** shows the rest, each **Unlisted**, with its source. "Official registry" reads "MCP Registry" everywhere.
+- [x] Installed shows each plugin's badge. A plugin taken off the published list shows **Unlisted** after the next hourly read, and keeps running.
+- [x] `npm run build` passes. Look at Browse on a phone's width and a desktop's, light and dark.
 
 **M3. Old installs**
-- [ ] A 0.15.0 fxbot pointed at the new lists (`FXBOT_LISTS_URL` at a local copy) shows only fxbot's own plugins as picks, no Listed entry, and keeps working.
-- [ ] A new fxbot with an old copy of the lists (no `listed`) shows Official only, and no error.
+- [x] A 0.15.0 fxbot pointed at the new lists (`FXBOT_LISTS_URL` at a local copy) shows only fxbot's own plugins as picks, no Listed entry, and keeps working.
+- [x] A new fxbot with an old copy of the lists (no `listed`) shows Official only, and no error.
 
 **M4. The site**
-- [ ] `/plugins/` shows Official and Listed with badges. A Listed page shows its maker, `by`, and repository, and the sentence.
-- [ ] `npm run build-site` passes, links included.
+- [x] `/plugins/` shows Official and Listed with badges. A Listed page shows its maker, `by`, and repository, and the sentence.
+- [x] `npm run build-site` passes, links included.
 
 **M5. The check script**
-- [ ] `node scripts/check-listings.mjs` passes on the lists as they are.
-- [ ] It fails, with a sentence that says what to fix: an Official entry outside this repository, a name taken twice, a `plugin.json` whose name differs, code with no `minFxbot`, a server with no https remote, a namespace its host isn't in.
-- [ ] It fails a listing whose author didn't make it: a repository they don't own or contribute to, or an MCP server that isn't in the MCP Registry under its name and has no repository of theirs. It passes the owner's.
-- [ ] `--pr 29` reads #29's entry and author with `gh`, and reports on it, moved to `listed`.
-- [ ] The workflow runs on a pull request in a fork that changes a list, with the script from `main`: a pull request that also edits the script is checked by `main`'s. It runs on nothing else.
+- [x] `node scripts/check-listings.mjs` passes on the lists as they are.
+- [x] It fails, with a sentence that says what to fix: an Official entry outside this repository, a name taken twice, a `plugin.json` whose name differs, code with no `minFxbot`, a server with no https remote, a namespace its host isn't in.
+- [x] It fails a listing whose author didn't make it: a repository they don't own or contribute to, or an MCP server that isn't in the MCP Registry under its name and has no repository of theirs. It passes the owner's.
+- [x] `--pr 29` reads #29's entry and author with `gh`, and reports on it, moved to `listed`.
+- [ ] The workflow runs on a pull request in a fork that changes a list, with the script from `main`: a pull request that also edits the script is checked by `main`'s. It runs on nothing else. *Not run: see the build notes.*
 
 **M6. The guides**
-- [ ] Publish a plugin, Listings, Add a plugin, Security, Core and plugins, Write a plugin's step 8, `CONTRIBUTING.md`, `AGENTS.md`'s line on CI, and the changelog, as above.
-- [ ] No page calls anything "vetted", or says a label makes a plugin safe.
-- [ ] `npm run build-site` and `git diff --check` pass, and the new files are looked at too.
+- [x] Publish a plugin, Listings, Add a plugin, Security, Core and plugins, Write a plugin's step 8, `CONTRIBUTING.md`, `AGENTS.md`'s line on CI, and the changelog, as above.
+- [x] No page calls anything "vetted", or says a label makes a plugin safe.
+- [x] `npm run build-site` and `git diff --check` pass, and the new files are looked at too.
 
 ## 5. Open questions
 
@@ -296,3 +296,27 @@ Decided by the owner on 2026-12-14, in the question tool:
 6. **Where a listing merges:** `main`, live within the hour, and the release branch picks it up from `main`. Code still goes to the release branch. *Not chosen:* the release branch, shipping with the next release.
 7. **Where the check runs:** a workflow on pull requests that change a list, and locally. *Not chosen:* locally only.
 8. **What authors start from:** the guide alone. *Not chosen:* a template repository, or an example folder in this one.
+
+## What the build changed
+
+Built on `release/0.16.0`: the lists and the SDK (`3d1265e`), the app (`bb4ed2d`), the site's directory (`940c375`), the check, its workflow, and the report form (`faedd14`), the guides (`a818f5e`), and the screenshots (`7c06f54`). Core, as planned, with no migration.
+
+- **The setting stays `unvetted`.** Only the app's words changed, to **Show unlisted plugins**, so an app or a script that sets it keeps working.
+- **A label is worked out, never stored.** `tier` comes from where a plugin was added from and the list now, through `registry.tiered`, on every SDK call that returns a plugin: `list`, `add`, `update`, `change`, `setSecrets`, `forBot`, and `configure`. A plugin from `FXBOT_PLUGIN_DIRS`, and a server a package brought, have none.
+- **The maker's line sits at the top of a plugin's page,** above what it carries and **Read**, with its badge inside the sentence. Decision 4 put it beside **Read**, but on a phone's width a badge beside the line wrapped onto a line of its own.
+- **An entry under an old key from another repository is dropped, with a line in the log,** as planned, so no copy of the lists at `FXBOT_LISTS_URL` can make a plugin Official. Essentials, and the docs pages a card links to, come from Official entries only.
+- **A server's maker is its domain,** in the app and on the site: alphaXiv's page says "Made by alphaxiv.org", where its reversed name read "org.alphaxiv". The site's page for a Listed entry says who asked, when that isn't its maker: "Made by X, and listed at the request of Y".
+- **The check compares a pull request with its merge base,** not with the tip of `main`, so a branch that's behind isn't blamed for what changed on `main` since, and a problem the lists already had isn't reported as the pull request's. It's 189 lines, with no dependencies. The workflow runs `main`'s copy, with read access only.
+- **Size:** about 650 lines of code added and 140 taken out, against about 400 planned: the check is 189 of them, and the labels reach five screens.
+
+Checked:
+
+- **M1 and M2,** on a disposable fxbot on another port: Postgres on a tmpfs, a stand-in for fxbot.sh that served the lists, and headless Chromium, with `PATCH /api/settings` blocked. With the switch off, a listed skill and a listed package were added, and an unlisted one was refused, in the new words. A package taken off the served list showed **Unlisted** at the next read, a restart in place of the hour, and kept running. A takedown line for another repository changed nothing, and one for its own repository made it **Unsupported**, with the line's words. A search for "kei" showed web under Official and Keiro under Listed. **Report** opened the form with the name filled in. Browse, Installed, a Listed server's page, an Official package's page, and an Unlisted one were seen at a desktop's width in light and a phone's in dark, with no page errors.
+- **The Update to page** has the same line in code, but wasn't seen in a browser.
+- **M3:** fxbot 0.15.0, from a worktree at `v0.15.0`, read the new lists. Browse showed fxbot's 20 own packages and no servers or skills, a listed skill and package it had added kept running, and its health said ok. A new fxbot reading lists with no `listed` showed Official only, with a line in the log for each entry dropped.
+- **M4 and M6:** `npm run build-site` passes, with 18,698 links in 146 pages. No page of the docs or the app says "vetted" now: only the changelog's past releases, the README's lines for earlier phases, and their phase docs do.
+- **M5:** the script passes the lists as they are: 25 entries, one worth a look, since anthropics/skills has no license. 13 cases on a clone, run as the workflow runs it. Each of these failed with a sentence that says what to fix: an Official entry from another repository, a name taken twice, a `plugin.json` with another name, code with no `minFxbot`, a server with no https remote, one that runs as a program, a namespace its host isn't in, a repository the author doesn't own or contribute to, a server not in the MCP Registry, a change outside the list, and two entries at once. The owner's listing of someone else's skill passed, and so did a maker's of their own. `--pr 29` says its entry is under `servers`, needs `by`, and isn't in the MCP Registry under its name.
+- **Not run: the workflow on GitHub.** It runs on pull requests into `main`, so its first run is the first listing pull request after this release merges.
+- **Screenshots:** `npm run shots -- plugins` rewrote the four Plugins shots, which show the Official section and its badges.
+
+#29, a remote MCP server, still targets `release/0.16.0`. To be listed, it moves to `main`, under `listed` with `by`, once its server is in the MCP Registry under its name.
