@@ -91,7 +91,7 @@ function Model() {
 				}),
 				placeholder: "Pick a model"
 			}),
-			levels && !gone && (!picked.provider || picked.model) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+			_fxbot_app.ui.ThinkingField && levels && !gone && (!picked.provider || picked.model) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.ThinkingField, {
 					label: "Thinking, first look",
 					provider: picked.provider,

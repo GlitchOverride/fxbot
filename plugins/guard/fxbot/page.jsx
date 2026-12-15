@@ -53,7 +53,8 @@ function Model() {
         ))}
       </ui.NativeSelect>
       {picked.provider && !gone && <ui.ModelField id="guard-model" provider={picked.provider} value={picked.model} onChange={(model) => save({ ...picked, model })} placeholder="Pick a model" />}
-      {levels && !gone && (!picked.provider || picked.model) && (
+      {/* An app still open from before 0.16.0's last build has no ThinkingField: the fields wait for a reload. */}
+      {ui.ThinkingField && levels && !gone && (!picked.provider || picked.model) && (
         <>
           <ui.ThinkingField label="Thinking, first look" provider={picked.provider} model={picked.model} value={levels.first} onChange={(first) => think({ ...levels, first })} levels={ladder} />
           <ui.ThinkingField label="Thinking, a flag's second look" provider={picked.provider} model={picked.model} value={levels.second} onChange={(second) => think({ ...levels, second })} levels={ladder} />
