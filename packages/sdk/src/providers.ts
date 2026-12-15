@@ -548,7 +548,8 @@ export async function createProviders({ store, secretKey, durability, vercelClie
       const key = (a as { apiKey?: string }).apiKey;
       const headers = new Headers(init.headers);
       for (const [name, value] of Object.entries(keyHeaders(entry, key))) headers.set(name, value);
-      return withoutSecrets(await via(fetch)(target.href, { ...init, headers }), [key]);
+      // Masked before the event stream sees it too, since a refusal's message is an event's.
+      return via((input, options) => fetch(input, options).then((response) => withoutSecrets(response, [key])))(target.href, { ...init, headers });
     },
     // A plugin's WebSocket to an added provider, opened with its key in the headers, once it's open.
     async socket(id: string, url: string, protocols?: string | string[]) {

@@ -293,13 +293,14 @@ export async function createPlugins(options: {
   // A commit the hourly check found the plugin unchanged at, so it isn't read again.
   const same = new Map<string, string>();
 
-  function write(plugin: Package, line: string) {
+  // `quiet` keeps a line out of the event stream, as an event hook's failure, which its hook would hear and fail on again.
+  function write(plugin: Package, line: string, quiet = false) {
     plugin.log.push(`${new Date().toISOString()} ${line}`);
     if (plugin.log.length > 100) plugin.log.shift();
     console.log(`[plugin ${plugin.record.name}] ${line}`);
-    options.events?.emit({ source: `plugin.${plugin.record.name}`, type: "log", bot: null, session: null, data: { line } });
+    if (!quiet) options.events?.emit({ source: `plugin.${plugin.record.name}`, type: "log", bot: null, session: null, data: { line } });
   }
-  const report = (plugin: Package, what: string, error: unknown) => write(plugin, `${what} failed: ${said(error)}`);
+  const report = (plugin: Package, what: string, error: unknown, quiet = false) => write(plugin, `${what} failed: ${said(error)}`, quiet);
 
   // A plugin's hooks and tools reach a bot when it runs, is on, and is for that bot: for all bots but those switched
   // off, or for those switched on.
@@ -321,9 +322,9 @@ export async function createPlugins(options: {
           for (const handler of plugin.loaded.hooks.get("event") ?? [])
             try {
               const answer = handler(event);
-              if (answer instanceof Promise) answer.catch((error) => report(plugin, "An event hook", error));
+              if (answer instanceof Promise) answer.catch((error) => report(plugin, "An event hook", error, true));
             } catch (error) {
-              report(plugin, "An event hook", error);
+              report(plugin, "An event hook", error, true);
             }
         }
       } finally {
@@ -735,9 +736,10 @@ export async function createPlugins(options: {
       emit(type, data = {}) {
         if (typeof type !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(type)) throw new Error("An event's type is up to 64 letters, digits, ., _, or -.");
         if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("An event's data is an object.");
-        if (!options.events?.listening()) return;
+        // Checked whether or not a plugin listens, so an emit that would fail fails from the start.
         const json = JSON.stringify(data);
         if (Buffer.byteLength(json) > 16 * 1024) throw new Error("An event's data is up to 16 KiB of JSON.");
+        if (!options.events?.listening()) return;
         const { bot, session } = data as { bot?: unknown; session?: unknown };
         options.events.emit({ source: `plugin.${record.name}`, type, bot: typeof bot === "string" ? bot : null, session: typeof session === "string" ? session : null, data: JSON.parse(json) });
       },
