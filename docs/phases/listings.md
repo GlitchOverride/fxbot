@@ -10,7 +10,7 @@ Anyone can write a plugin and get it listed in fxbot. Labels in search show who 
 - **Getting listed is a pull request** by the plugin's maker that adds an entry to one of fxbot's lists. A workflow checks the entry and who asked. The owner merges it to `main`, and every fxbot sees it within the hour, as fxbot.sh publishes the lists.
 - **Guides for plugin authors:** how to make a plugin's repository, publish it, and get it listed, and what a listing promises.
 
-Status: planned on 2026-12-14 at the owner's word, not built. Researched the same day against fxbot's release/0.16.0 at `02d8101`, the references in the [research directive](../research-directive.md), and other plugin catalogs (dated below).
+Status: planned on 2026-12-14 at the owner's word, not built. Researched the same day against fxbot's release/0.16.0 at `02d8101`, the references in the [research directive](../research-directive.md), every one of them by 2026-12-15, and other plugin catalogs (dated below).
 
 ## What the owner asked
 
@@ -34,6 +34,7 @@ Two of the three ask to be listed. Today, a listing reads as fxbot's word for it
 **Core, with no change to the plugin API.**
 - **What it changes is core's own:** the lists in `@fxbot/sdk` (`packages/sdk/src/*-registry.json`, read in `registry.ts`), the cards `addons.search` returns, the gate that keeps unlisted plugins out (`allowed()`, `packages/sdk/src/index.ts:1406`), and the **Plugins** screen. A plugin can't relabel the screen it's added from.
 - **Nothing new runs.** No table, no migration, and no request: an entry's label comes from the list it's on and where it lives, worked out when the list is read.
+- **Where each part goes:** the labels and the lists in `@fxbot/sdk` (`registry.ts`, `types.ts`, `plugin-fit.ts`, one line of `index.ts`), the sections and badges in `packages/ui`, and nothing in `packages/server`: `GET /api/plugins` and the search route pass the SDK's answers through as they are (`packages/server/src/index.ts:227`, `:235`), so the new field reaches the page with them.
 - **The rest is outside the app:** a check script in `scripts/`, the site's plugin directory, and the docs.
 
 ## 1. Research
@@ -63,7 +64,13 @@ Read on 2026-12-14, from each project's repository and docs.
 - **fx has no catalog.** Skills come from any source and show it, and a project's MCP servers wait for `/trust`, which shows "the command it will run, or the URL" ([skills](https://fx.sh/docs/capabilities/skills.md), [MCP](https://fx.sh/docs/capabilities/mcp.md)).
 - **The MCP Registry proves names, not code:** `io.github.<user>` by a GitHub sign-in, an organization's by its Owner role, and a domain by DNS or HTTP. "Consumers should assume minimal-to-no moderation." A removed entry is kept, marked `deleted` ([moderation policy](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/moderation-policy.mdx)).
 
-Not checked: whether `pi install` asks before installing, what Grok Build's publish form asks, and what Anthropic's directory review covers.
+- **The Herdr app has a gallery of its own,** for layouts and mods, not the TUI's plugins: public repositories tagged `herdr-layout` or `herdr-mod` appear "within the hour", under **Community** and **Examples** (herdrdev's own) tabs. It says "Mods aren't reviewed by Herdr: your agent reads every file before it adds one", and "Mods are trusted code, not sandboxed extensions." herdr-core and Herdr mobile have no extensions ([gallery](https://herdr.dev/gallery), [herdr-app](https://github.com/herdrdev/herdr-app)).
+- **OpenMausBot shares bots, teams, and skills as templates:** **Publish** opens a pull request on a community repository, and an import shows a review screen. Its code has two trust levels: from a file, skills arrive switched off, routines paused, and connections off; from the owner's organization, they arrive on, and the bot says where it came from: "From Sales desk 1.3.0 · Acme Partners", or "Withdrawn by <publisher>" ([team sharing](https://github.com/milind-soni/OpenMausBot/blob/main/docs/team-sharing.md)).
+- **agent-browser's plugins are local programs** added by `agent-browser plugin add <pkg|owner/repo>`, with no catalog: "Plugins remain trusted local executables." Its skills are on skills.sh, whose **Official** tab means "skills from the companies and organizations that build the technology", another meaning of the word, beside a table of security audits by outside scanners ([plugins](https://agent-browser.dev/plugins)).
+- **Hex asks before a config reaches the network or runs a program,** listing the hosts and programs, and the approval "is pinned to a hash of every file the config loaded: any edit asks again" ([transforms](https://anoma.ly/hex/docs/transforms)). It has no catalog.
+- **OpenDuet** runs on OpenBot's catalog, "First-party only, and the list is frozen in code." **OpenDots** adds MCP servers by URL ("Only add servers you trust"), each tool that isn't read-only on **Ask first**. **openmuse, agent-desktop, fx0, and durable-harness** have no catalog and nothing outside developers publish to it.
+
+Not checked: whether `pi install` asks before installing, what Grok Build's publish form asks, what Anthropic's directory review covers, and the Herdr gallery's and OpenMausBot's import screens, read in docs and code only.
 
 ### Other catalogs
 
@@ -84,7 +91,9 @@ Not checked: what Docker shows for a community image, what HACS shows for a crit
 
 - **Work the label out from where the plugin comes from, in code.** Claude Code takes official names only from Anthropic's own GitHub. eve's view labels an outside item official, because its label and its install are worked out apart. fxbot's Official is an entry under `plugins` whose repository is fxbot's own, checked where the card is made, so a list can't call anything else Official.
 - **Labels say who made it and what was checked, never that it's safe.** Obsidian's Official means "made by the original creators", Home Assistant's notice says "not tested, audited, or supported". This is also the owner's rule for fxbot's site.
-- **One sentence, the same everywhere.** herdr's "Listings aren't reviewed by Herdr" and Claude Code's single warning. fxbot's: "fxbot hasn't reviewed its code."
+- **One sentence, the same everywhere.** herdr's "Listings aren't reviewed by Herdr", its app's "Mods aren't reviewed by Herdr", and Claude Code's single warning. fxbot's: "fxbot hasn't reviewed its code."
+- **"Official" means different things elsewhere:** reviewed by the project (eve, Claude Code), made by the original creators (Obsidian, skills.sh), or the MCP Registry. fxbot's means made by fxbot, and the MCP Registry's own label stops saying "Official" in fxbot.
+- **Say where an installed plugin came from, after it's added too,** as OpenMausBot's "From Sales desk 1.3.0 · Acme Partners" does. fxbot's Installed rows carry the label.
 - **A cheap listing is a JSON entry and CI that checks it, with the owner only merging.** Home Assistant, Backstage, and Obsidian before 2026. Reviewing every update, as Zed, Raycast, and Docker do, takes a staff.
 - **Say plainly that updates aren't reviewed.** Home Assistant and old Obsidian follow the developer's releases. fxbot already pins what the owner saw and shows each update before it moves, so each fxbot's owner reviews, not fxbot.
 - **The person who asks should own what's listed.** Home Assistant takes only the owner or a major contributor. The MCP Registry proves names by GitHub account and domain. A check of the pull request's author against the repository costs one API call.
