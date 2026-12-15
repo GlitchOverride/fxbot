@@ -52,6 +52,8 @@ const instructions = [
 ].join("\n\n");
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
+// The most a review may write, reasoning included, by its thinking level. The model's own default gets 4,096.
+const room: Record<string, number> = { none: 2048, minimal: 2048, low: 2048, medium: 4096, high: 8192, xhigh: 16384, max: 16384 };
 const listed = (value: string | undefined) => (value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
 // An action as text, its keys in order: what comes back from jsonb has them in another.
 const stable = (input: unknown) => JSON.stringify(input, (_key, value) => (value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value));
@@ -152,8 +154,11 @@ export default async function setup(fx: PluginApi) {
       const trusted = turn.from && listed(fx.settings.trusted ?? "routines").includes(turn.from) ? [`The owner saved this task, which started this turn:\n${JSON.stringify(turn.text ?? "")}`] : [];
       const relayed = turn.asked ? [`This turn works on what the owner asked another of their bots, which passed it on. The owner's own words, which fxbot quotes from that bot's chat:\n${JSON.stringify(turn.asked)}`] : [];
       const text = [`The bot is called ${bot.name}.`, `The owner's latest messages, oldest first:\n${JSON.stringify(owner)}`, ...trusted, ...relayed, `The action:\n${action}`].join("\n\n");
-      // At the tab's thinking level, if one is set. An fxbot before 0.16.0 leaves it out.
-      const answer = await fx.models.ask(event.bot, { instructions, text, ...(picked ?? {}), ...(thinking?.effort ? { effort: thinking.effort } : {}), timeoutMs: limit("seconds") * 1000 });
+      // At the tab's thinking level, if one is set, with room for that much reasoning and a short answer, since
+      // Cerebras holds a request's whole output limit against the key's tokens a minute. An fxbot before 0.16.0 leaves
+      // both out.
+      const effort = thinking?.effort ?? "";
+      const answer = await fx.models.ask(event.bot, { instructions, text, ...(picked ?? {}), ...(effort ? { effort } : {}), maxOutputTokens: room[effort] ?? 4096, timeoutMs: limit("seconds") * 1000 });
       const { decision, reason } = JSON.parse(answer.trim()) as { decision?: unknown; reason?: unknown };
       if (decision === "allow") return { allow: true, reason: "" };
       return { allow: false, reason: decision === "flag" && typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 300) : failed };
