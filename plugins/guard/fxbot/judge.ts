@@ -118,7 +118,7 @@ export async function judge(fx: PluginApi, bot: string, kind: Kind, policy: stri
   let raw: string;
   if (!pick || !where?.baseUrl) {
     // The bot's own model, or a provider with no address of its own, through fxbot's own request.
-    raw = await fx.models.ask(bot, { instructions, text, ...(pick ?? {}), ...(effort ? { effort } : {}), timeoutMs: Math.max(1, left()) }).catch((error: Error) => {
+    raw = await fx.models.ask(bot, { instructions, text, ...(pick ?? {}), ...(effort ? { effort } : {}), maxOutputTokens: caps[effort] ?? 4096, timeoutMs: Math.max(1, left()) }).catch((error: Error) => {
       throw new Unchecked(left() <= 0 ? late : `the model didn't answer: ${error.message}`, /\b429\b/.test(error.message));
     });
   } else raw = await chat(fx, pick, where.baseUrl, kind, instructions, text, effort, left);

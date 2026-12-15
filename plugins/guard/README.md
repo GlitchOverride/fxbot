@@ -64,7 +64,7 @@ One Chat Completions request for each check, through the provider picked on the 
 - `temperature` 0, `reasoning_effort` at the tab's **Thinking** levels, `low` for a first look and `medium` for a flag's second at first, or none for **Model's default**, and a strict `json_schema`: `{ verdict, held, rule, quote, reason }`. A model that refuses one of those three with a 400 gets it left out from then on.
 - `max_completion_tokens` by the level, since reasoning counts against it: 2,048 for `none`, `minimal`, and `low`, 4,096 for `medium` and the model's default, 8,192 for `high`, and 16,384 above. An answer cut off is asked again at twice as many, up to 16,384. On Cerebras a second look at `medium` reasoned past 900 tokens. Cerebras counts each request's whole cap against the key's tokens a minute, used or not, so a look asks for no more than its level needs.
 - A 429 tries again after a quarter of a second, then twice as long each time, or as long as its `Retry-After` says, while the check's time allows. Past that, it's a failed check, written down as the provider's limit.
-- With no model picked, or a provider with no address of its own, the check goes through fxbot's own request (`fx.models.ask`) on each bot's model, at the same level, lowered to one the model offers.
+- With no model picked, or a provider with no address of its own, the check goes through fxbot's own request (`fx.models.ask`) on each bot's model, at the same level, lowered to one the model offers, and on a server that speaks Chat Completions, with the same output limit. An answer cut off there isn't asked again.
 
 ## The policy
 
