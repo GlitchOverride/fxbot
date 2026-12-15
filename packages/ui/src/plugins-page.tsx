@@ -161,7 +161,7 @@ export function PluginsPage({ profiles }: { profiles: Profile[] | null }) {
   // fxbot's three lists, as one: packages, then servers, then skills, each Official or Listed.
   const listed: Card[] = [
     ...(packageSearch.result?.cards ?? []).map((c) => ({ key: `p:${c.ref}`, name: c.name, iconKey: c.iconKey, carries: "", description: c.description, added: packagesAdded.has(c.name), tier: c.tier, maker: c.ref.split("/")[0], open: () => setPlugin({ ref: c.ref, from: "fxbot", name: c.name, iconKey: c.iconKey, description: c.description, docs: c.docs }) })),
-    ...(search.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `m:${c.name}`, name: c.title || c.name, iconKey: c.iconKey, carries: "MCP server", description: c.description, added: added.has(c.name), tier: c.tier, maker: c.domain ?? c.namespace, open: () => setEntry(c) })),
+    ...(search.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `m:${c.name}`, name: c.title || c.name, iconKey: c.iconKey, carries: "MCP server", description: c.description, added: added.has(c.name), tier: c.tier, maker: makerOf(c), open: () => setEntry(c) })),
     ...(skillSearch.result?.cards ?? []).filter((c) => c.from === "fxbot").map((c) => ({ key: `s:${c.id}`, name: c.name, iconKey: c.iconKey, carries: "Skill", description: c.description ?? "", added: skillsAdded.has(c.id), tier: c.tier, maker: c.repository.split("/")[0], open: () => setSkill(c) })),
   ];
   // Those not added yet, fxbot's own, then everyone else's.
