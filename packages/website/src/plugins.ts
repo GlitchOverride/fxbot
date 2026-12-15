@@ -4,12 +4,16 @@ import serversList from "../../sdk/src/mcp-registry.json?raw";
 import skillsList from "../../sdk/src/skills-registry.json?raw";
 import { href, origin, repo } from "./site.ts";
 
-// fxbot's vetted plugins, as the directory at /plugins/ shows them: the packages, servers, and skills on its three
-// lists, which installs read too, so the directory can't disagree with Browse. A package in this repository also
-// shows what its folder holds: its code, skills, settings, and README.
+// The plugins on fxbot's lists, as the directory at /plugins/ shows them: the packages, servers, and skills on its three
+// lists, which installs read too, so the directory can't disagree with Browse. Each is Official, fxbot's own, from this
+// repository, or Listed, someone else's, which fxbot hasn't reviewed (docs/phases/listings.md). A package in this
+// repository also shows what its folder holds: its code, skills, settings, and README.
 export type Listed = {
   slug: string; // its page, /plugins/<slug>/
   kind: "package" | "mcp" | "skill";
+  tier: "official" | "listed";
+  by?: string; // for a listed one, the GitHub account that asked for its listing
+  listing: string; // its name on the list, as the app and the report form name it
   name: string; // as Browse shows it: plugin.json's name, a server's title, or a skill's name
   creator: string; // the repository's owner, or the registry's namespace
   iconKey: string; // creator/name, as the app keys it (docs/_completed/phases/plugin-icons.md)
@@ -27,9 +31,9 @@ export type Listed = {
   docs?: string; // its page in the docs, from its list entry
 };
 
-type PluginEntry = { name: string; description: string; repo: string; path?: string; docs?: string };
-type ServerEntry = { server: { name: string; title?: string; description: string; websiteUrl?: string; remotes?: { url: string; headers?: { description?: string; isSecret?: boolean }[] }[] } };
-type SkillEntry = { id: string; source: string; skillId: string; name: string; description?: string };
+type PluginEntry = { name: string; description: string; repo: string; path?: string; docs?: string; by?: string };
+type ServerEntry = { by?: string; server: { name: string; title?: string; description: string; websiteUrl?: string; repository?: { url?: string }; remotes?: { url: string; headers?: { description?: string; isSecret?: boolean }[] }[] } };
+type SkillEntry = { id: string; source: string; skillId: string; name: string; description?: string; by?: string };
 type Manifest = { name: string; extensions?: { "sh.fxbot"?: { minFxbot?: string; server?: string; page?: string; settings?: { name: string; description: string }[] } } };
 
 // This repository's own plugins' folders, read at build time.
@@ -54,9 +58,24 @@ const markdown = new Marked({
 });
 const frontMatter = (text: string, field: string) => text.match(new RegExp(`^---[\\s\\S]*?^${field}:\\s*(.+)$`, "m"))?.[1].trim().replace(/^["']|["']$/g, "") ?? "";
 
-function packageOf(entry: PluginEntry): Listed {
+// Each entry's label and who asked for it, from the key it's under: as in the app, an entry under the old key from
+// another repository isn't fxbot's own, and is left out.
+const labeled = (tier: Listed["tier"], by?: string) => ({ tier, ...(tier === "listed" && by ? { by } : {}) });
+
+function packageOf(entry: PluginEntry, tier: Listed["tier"]): Listed {
   const creator = entry.repo.split("/")[0];
-  const base = { slug: entry.name, kind: "package" as const, name: entry.name, creator, iconKey: `${creator}/${entry.name}`, description: entry.description, source: `https://github.com/${entry.repo}${entry.path ? `/tree/main/${entry.path}` : ""}`, ...(entry.docs ? { docs: entry.docs } : {}) };
+  const base = {
+    slug: entry.name,
+    listing: entry.name,
+    kind: "package" as const,
+    ...labeled(tier, entry.by),
+    name: entry.name,
+    creator,
+    iconKey: `${creator}/${entry.name}`,
+    description: entry.description,
+    source: `https://github.com/${entry.repo}${entry.path ? `/tree/main/${entry.path}` : ""}`,
+    ...(entry.docs && tier === "official" ? { docs: entry.docs } : {}),
+  };
   const folder = entry.repo === ownRepo && entry.path ? entry.path : undefined;
   const manifest = folder && inFolder(folder, "plugin.json") ? (JSON.parse(inFolder(folder, "plugin.json")) as Manifest) : undefined;
   if (!folder || !manifest) return { ...base, carries: "Plugin" };
@@ -79,28 +98,37 @@ function packageOf(entry: PluginEntry): Listed {
   };
 }
 
-function serverOf({ server }: ServerEntry): Listed {
-  const [creator, slug] = server.name.split("/");
+// Who made a server, as the app says it: the domain its namespace names (org.alphaxiv is alphaxiv.org), or the GitHub
+// account under io.github.
+const makerOf = (namespace: string) => (namespace.startsWith("io.github.") ? namespace.slice(10) : namespace.includes(".") ? namespace.split(".").reverse().join(".") : namespace);
+
+function serverOf({ server, by }: ServerEntry, tier: Listed["tier"]): Listed {
+  const [namespace, slug] = server.name.split("/");
+  const creator = makerOf(namespace);
   const remote = server.remotes?.[0];
   const key = remote?.headers?.find((h) => h.isSecret)?.description;
   return {
     slug,
+    listing: server.name,
     kind: "mcp",
+    ...labeled(tier, by),
     name: server.title || slug,
     creator,
     iconKey: server.name,
     description: server.description,
     carries: "MCP server",
-    source: server.websiteUrl ?? remote?.url ?? "",
+    source: server.repository?.url ?? server.websiteUrl ?? remote?.url ?? "",
     server: { url: remote?.url ?? "", ...(key ? { key } : {}), ...(server.websiteUrl ? { website: server.websiteUrl } : {}) },
   };
 }
 
-function skillOf(entry: SkillEntry): Listed {
+function skillOf(entry: SkillEntry, tier: Listed["tier"]): Listed {
   const creator = entry.source.split("/")[0];
   return {
     slug: entry.skillId,
+    listing: entry.id,
     kind: "skill",
+    ...labeled(tier, entry.by),
     name: entry.name,
     creator,
     iconKey: `${creator}/${entry.skillId}`,
@@ -111,14 +139,21 @@ function skillOf(entry: SkillEntry): Listed {
   };
 }
 
-// Packages, then servers, then skills, each in its list's order.
+const own = (url?: string) => url?.replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, "").toLowerCase() === ownRepo.toLowerCase();
+const plugins = JSON.parse(pluginsList) as { plugins: PluginEntry[]; listed?: PluginEntry[] };
+const servers = JSON.parse(serversList) as { servers: ServerEntry[]; listed?: ServerEntry[] };
+const skills = JSON.parse(skillsList) as { skills: SkillEntry[]; listed?: SkillEntry[] };
+// Packages, then servers, then skills, each in its list's order: fxbot's own, then everyone else's.
 export const listed: Listed[] = [
-  ...(JSON.parse(pluginsList) as { plugins: PluginEntry[] }).plugins.map(packageOf),
-  ...(JSON.parse(serversList) as { servers: ServerEntry[] }).servers.map(serverOf),
-  ...(JSON.parse(skillsList) as { skills: SkillEntry[] }).skills.map(skillOf),
+  ...plugins.plugins.filter((e) => own(e.repo)).map((e) => packageOf(e, "official")),
+  ...(plugins.listed ?? []).map((e) => packageOf(e, "listed")),
+  ...servers.servers.filter((e) => own(e.server.repository?.url)).map((e) => serverOf(e, "official")),
+  ...(servers.listed ?? []).map((e) => serverOf(e, "listed")),
+  ...skills.skills.filter((e) => own(e.source)).map((e) => skillOf(e, "official")),
+  ...(skills.listed ?? []).map((e) => skillOf(e, "listed")),
 ];
 // The pack the app offers on first run and at the top of Browse, in its order.
-export const essentials = (JSON.parse(pluginsList) as { essentials: string[] }).essentials.flatMap((name) => listed.filter((plugin) => plugin.kind === "package" && plugin.name === name));
+export const essentials = (JSON.parse(pluginsList) as { essentials: string[] }).essentials.flatMap((name) => listed.filter((plugin) => plugin.kind === "package" && plugin.tier === "official" && plugin.name === name));
 const seen = new Set<string>();
 for (const { slug } of listed) {
   if (seen.has(slug)) throw new Error(`Two plugins on fxbot's lists want /plugins/${slug}/.`);

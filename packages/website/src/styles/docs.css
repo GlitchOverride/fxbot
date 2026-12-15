@@ -295,6 +295,27 @@ h1#_top,
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* A plugin's label, as the app shows it: Official filled, Listed outlined (docs/phases/listings.md). */
+.fxbot-tier {
+  display: inline-block;
+  padding: 0 0.4375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 999px;
+}
+.fxbot-tier-official {
+  color: var(--sl-color-black);
+  background: var(--sl-color-white);
+  border-color: var(--sl-color-white);
+}
+.fxbot-tier-listed {
+  color: var(--sl-color-white);
+}
+.fxbot-plugin-section[hidden] {
+  display: none;
+}
 .fxbot-plugin-head {
   display: flex;
   gap: 1rem;

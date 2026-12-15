@@ -1,9 +1,10 @@
 ---
-// One of fxbot's vetted plugins: what it carries, how to add it, its source, and for one in this repository, its README
-// (docs/phases/plugin-directory.md).
+// One of the plugins on fxbot's lists: its label and who made it, what it carries, how to add it, its source, and for
+// one in this repository, its README (docs/phases/plugin-directory.md, docs/phases/listings.md).
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro";
 import PluginIcon from "../../components/PluginIcon.astro";
 import { listed, type Listed } from "../../plugins.ts";
+import { repo } from "../../site.ts";
 
 export const getStaticPaths = () => listed.map((plugin) => ({ params: { slug: plugin.slug }, props: { plugin } }));
 const { plugin } = Astro.props as { plugin: Listed };
@@ -16,12 +17,24 @@ const where = plugin.source.replace(/^https:\/\//, "");
   <div class="fxbot-plugin-head not-content">
     <PluginIcon iconKey={plugin.iconKey} size={56} />
     <div>
-      <p class="fxbot-plugin-meta">{plugin.creator} · {plugin.carries}</p>
+      <p class="fxbot-plugin-meta">
+        <span class={`fxbot-tier fxbot-tier-${plugin.tier}`}>{plugin.tier === "official" ? "Official" : "Listed"}</span> {plugin.creator} · {plugin.carries}
+      </p>
       {plugin.minFxbot && <p class="fxbot-plugin-meta">Needs fxbot {plugin.minFxbot} or newer</p>}
       <p>{plugin.description}</p>
       {plugin.docs && <p><a href={`${base}${plugin.docs.slice(1)}`}>Docs</a></p>}
     </div>
   </div>
+  {
+    plugin.tier === "official" ? (
+      <p>Made by fxbot, in fxbot's repository.</p>
+    ) : (
+      <p>
+        Made by {plugin.creator}{plugin.by && plugin.by !== plugin.creator ? `, and listed at the request of ${plugin.by}` : ""}, from <a href={plugin.source}>{where}</a>. fxbot hasn't reviewed its code: read what it does before you add it, and{" "}
+        <a href={`${repo}/issues/new?template=report-a-listing.yml&listing=${encodeURIComponent(plugin.listing)}`}>report it</a> if it does harm.
+      </p>
+    )
+  }
 
   <h2>What it carries</h2>
   {
@@ -103,7 +116,7 @@ const where = plugin.source.replace(/^https:\/\//, "");
 
   <h2>How to add it</h2>
   <ol>
-    <li>In fxbot, open <strong>Plugins</strong>, the puzzle button at the bottom of the sidebar, and choose <strong>Browse</strong>. fxbot's picks list {plugin.name}.</li>
+    <li>In fxbot, open <strong>Plugins</strong>, the puzzle button at the bottom of the sidebar, and choose <strong>Browse</strong>. {plugin.name} is under {plugin.tier === "official" ? "Official" : "Listed"}.</li>
     <li>Choose it. Its page shows what it carries.{plugin.kind === "package" && plugin.code?.length ? " Read the code under Runs inside fxbot." : ""}</li>
     <li>Choose <strong>Add</strong>.</li>
   </ol>
