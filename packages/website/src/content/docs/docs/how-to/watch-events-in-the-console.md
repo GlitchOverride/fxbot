@@ -33,8 +33,8 @@ New events play in as they happened, about a second late. A burst, such as Guard
 
 ## Pick what shows
 
-- **Levels** works as in a browser's console. **Errors** are what failed or was refused, **Warnings** what waits on you or was cut short, and **Info** what happened. **Verbose** adds the steps between: each step, a model call's start and its first tokens, a tool's start, and each save of a chat. Verbose is off at first. The counts of errors and warnings beside the filter show only those.
-- **Sources** picks where events come from. Each one fxbot has seen is listed, all on at first. **only** beside one shows just that one, and **All** and **None** pick every one or none.
+- **The first button** picks levels, as in a browser's console, and is named by those it shows: **Errors, Warnings, Info** at first. **Errors** are what failed or was refused, **Warnings** what waits on you or was cut short, and **Info** what happened. **Verbose** adds the steps between: each step, a model call's start and its first tokens, a tool's start, and each save of a chat. Verbose is off at first. The counts of errors and warnings beside the filter show only those.
+- **The next one,** **All sources** at first, picks where events come from. Each one fxbot has seen is listed, all on. **only** beside one shows just that one, and **All** and **None** pick every one or none.
 - **Filter** shows only events whose words, source, bot, or details have what you type.
 - **Pause** stops new events from showing, and **Resume** brings in what came meanwhile. **Clear** empties the list.
 - **Click an event** to see all of it, as JSON.
@@ -66,4 +66,4 @@ If refusals keep coming, give Guard a model of its own, or another provider's, i
 
 ## What it keeps
 
-The console keeps the newest 5,000 events in memory, and none on disk: a restart of fxbot or the plugin starts the list over. It doesn't show what was said: events carry ids, names, timings, and token counts, and a tool call's name without its input or result.
+The console keeps the newest 5,000 events in memory, and none on disk: a restart of fxbot or the plugin starts the list over. It doesn't show what was said: libfx's events carry ids, names, timings, and token counts, and a tool call's name without its input or result. An error shows its message, and a plugin's log lines and events show what the plugin put in them, such as why Guard held something.

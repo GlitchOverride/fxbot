@@ -113,7 +113,7 @@ export default async function setup(fx: PluginApi) {
 | `fx.memories.remove(bot, id)` | Deletes one of the bot's memories. A missing one throws with status 404. Since 0.5.0. |
 | `fx.machine` | In an install made by `setup.sh`, the machine's `fxbot` command, for a job only root can do; `null` in a checkout. `ask("computer")` asks it to set up the computer plugin's engine, and `status("computer")` says how that went: `{ state, error? }`, with `state` `asked`, `working`, `done`, or `failed`, or `null` when nothing asked. Since 0.15.0, `ask("computer-exit", exit)` asks it to set the computers' exit, where `exit` is `{ way: "wireguard", config, dns? }` with a WireGuard file's text, `{ way: "tailscale", node, loginServer?, dns? }`, `{ way: "isolated", dns? }`, `{ way: "off" }`, or `{ way: "show" }`, and `status("computer-exit")` adds `said`, the last lines it printed, as it goes, and `at`, when it ended. An fxbot before 0.15.0 throws for `computer-exit`. These two are its only jobs. |
 | `fx.log(...parts)` | A line in its log, which its tab in **Settings** shows, and since 0.16.0 an event in the [event stream](#the-event-stream) |
-| `fx.emit(type, data?)` | Puts an event in the [event stream](#the-event-stream), from `plugin.<name>`: `type` is up to 64 letters, digits, `.`, `_`, or `-`, and `data` an object of up to 16 KiB as JSON, whose `bot` and `session`, if it names them, are the event's. Nothing happens while no plugin listens. Since 0.16.0. |
+| `fx.emit(type, data?)` | Puts an event in the [event stream](#the-event-stream), from `plugin.<name>`: `type` is up to 64 letters, digits, `.`, `_`, or `-`, and `data` an object of up to 16 KiB as JSON, whose `bot` and `session`, if it names them, are the event's. Nothing happens while no plugin listens. It throws for a bad `type` or `data` that isn't an object, and, while a plugin listens, for `data` over 16 KiB. Since 0.16.0. |
 | `fx.signal` | An `AbortSignal` that aborts when the plugin unloads |
 
 Setup gets 10 seconds. A setup that throws or runs late leaves the plugin added but off, with its error on its row. fxbot starts either way. Turns can start only after fxbot has: not from setup itself.
@@ -156,7 +156,7 @@ fxbot's events come from libfx's own hooks for every chat, and from plugins. fxb
 
 - **`model.end`** adds `model`, `ms`, `firstMs` (to the first output), `timeInfo`, and `speed: { server, wall }`: output tokens a second as the provider's server timed them, the completion tokens over the reply's `time_info.completion_time`, which Cerebras sends, or null; and as they reached fxbot, from the first output to the end, for a streamed reply, or null for a whole one. A plugin's `model.request` carries the same, with `provider`, `path`, `status`, and the reply's `usage`. Both add the provider's `limits`, from its `x-ratelimit-*` headers without that prefix, such as `remaining-tokens-minute`, and for a refusal, such as a 429, its `message`. A bot's `model.end` names its `provider` too.
 - **`turn.end` and `tool.end`** add `ms`. `model.start` lists its `tools` by name.
-- **No content:** events carry ids, names, timings, and counts, not what was said, a tool's input, or its result.
+- **No content:** libfx's events carry ids, names, timings, and counts, not what was said, a tool's input, or its result. An error carries its message. A plugin's `log` lines and what it `emit`s carry what it puts in them.
 - An event a listener makes as it hears one, such as a log line, isn't heard again.
 
 ### Moving a bot

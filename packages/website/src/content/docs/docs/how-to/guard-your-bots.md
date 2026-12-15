@@ -8,7 +8,7 @@ Have a fast model check what people other than you say to your bots in chat apps
 1. Add **guard** from **Plugins**, on **Browse**. It needs fxbot 0.16.0 or newer.
 2. Add **permissions** too, if you haven't, so Guard can ask you. Without it, a call Guard would ask about is blocked, and a result withheld.
 3. Open **Settings** › **Guard**, and pick a fast model under **Model**, such as one on [Cerebras](/docs/providers/cerebras/). Until you pick one, each bot's own model checks, and its turns wait longer.
-4. Under it, **Thinking, first look** and **Thinking, a flag's second look** set how hard the model thinks: **Low** and **Medium** at first. Each risky call waits for a first look, so keep that one low. A level the model doesn't offer runs as the nearest one below it that it does. For a model whose list names no levels, Guard sends the one you pick, and leaves it out if the model refuses it.
+4. Under it, **Thinking, first look** and **Thinking, a flag's second look** set how hard the model thinks: **Low** and **Medium** at first. Each risky call waits for a first look, so keep that one low. With each bot's own model, a level the model doesn't offer runs as the nearest one below it that it does. With a model you pick here, Guard sends the level you pick, and leaves it out if the model refuses it.
 
 Every check is on from the start: **Messages from others**, **Tool calls**, and **Tool results**, each a switch on the tab.
 
@@ -66,6 +66,7 @@ On the tab, under **Settings**:
 
 | Setting | What it is | Default |
 | --- | --- | --- |
+| `checks` | Which checks run, as the switches under **Checks** set them | `messages, calls, results` |
 | `watch` | Record what Guard would do, and change nothing | `off` |
 | `seconds` | The most seconds a call's check takes, 1 to 4 | `3` |
 | `unchecked` | A check that fails: `ask` you, `block`, or `allow` | `ask` |
