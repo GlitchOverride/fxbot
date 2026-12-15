@@ -71,11 +71,18 @@ function askedOf(turn: Turn, max: number) {
   return [fence("What the turn was asked", clip(turn.text, max) || "(nothing Guard knows)"), turn.asked ? fence("The owner's own words this turn carries on", clip(turn.asked, max)) : ""].filter(Boolean).join("\n\n");
 }
 
-// A call's text as one string, with long base64, such as an image's, left out: images aren't checked.
-function textOf(value: unknown): string {
+// A call's text as one string, with an image's or a file's bytes left out: images aren't checked. Only bytes that say
+// what they are: a data: URI, or the `data` or `blob` beside a `mimeType` that isn't text, as tools give images. A
+// string that only looks like base64 is read, since words can be made to look like it.
+export function textOf(value: unknown): string {
   if (typeof value === "string") return value;
   if (value === undefined || value === null) return "";
-  return JSON.stringify(value, (_key, item) => (typeof item === "string" && item.length > 1000 && (/^data:[\w/+.-]+;base64,/.test(item) || /^[A-Za-z0-9+/=\s]+$/.test(item.slice(0, 1000))) ? "[binary data]" : item)) ?? "";
+  const bytes = (holder: unknown, key: string, item: string) =>
+    /^data:[\w/+.-]+;base64,/.test(item) ||
+    ((key === "data" || key === "blob") && typeof (holder as { mimeType?: unknown })?.mimeType === "string" && !/^text\//.test((holder as { mimeType: string }).mimeType));
+  return JSON.stringify(value, function (this: unknown, key, item) {
+    return typeof item === "string" && item.length > 1000 && bytes(this, key, item) ? "[binary data]" : item;
+  }) ?? "";
 }
 function withNotice(result: unknown, notice: string): unknown {
   if (typeof result === "string") return `${notice}\n\n${result}`;
@@ -303,8 +310,13 @@ export default async function setup(fx: PluginApi) {
   // `lines` are what a bot is about to read, each with who wrote it. `person` wrote the first, the message that calls on
   // the bot: with no person, as when that message is the owner's and only earlier lines from others are asked about, no
   // one gets a strike. A quiet person's lines are held with no model request. `held` are the lines' indexes the bot
-  // mustn't read, and `tell` what the chat app says in the place, as the bot, when the first is held.
-  async function screen({ bot, where, person, lines }: { bot: string; where: string; person: string; lines: Line[] }): Promise<{ held: number[]; reason: string; quiet: boolean; tell: string }> {
+  // mustn't read, and `tell` what the chat app says in the place, as the bot, when the first is held. `screens` says
+  // whether Guard reads others' messages for this bot and acts on them, so a chat app holds back what Guard can't read,
+  // such as a PDF.
+  async function screen(ask: { bot: string; where: string; person: string; lines: Line[] }) {
+    return { ...(await screenLines(ask)), screens: on("messages") && fx.bots.on(ask.bot) && !watching() };
+  }
+  async function screenLines({ bot, where, person, lines }: { bot: string; where: string; person: string; lines: Line[] }): Promise<{ held: number[]; reason: string; quiet: boolean; tell: string }> {
     const pass = { held: [], reason: "", quiet: false, tell: "" };
     if (!on("messages") || !lines.length || !fx.bots.on(bot)) return pass;
     const row = { bot, kind: "message" as const, target: where, person };

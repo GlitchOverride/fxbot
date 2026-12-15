@@ -12,7 +12,7 @@ type Ask = { id: number; kind?: "call" | "result"; bot: string; turn: string; to
 type Permissions = { asks(bot?: string): Promise<Ask[]>; answer(id: number, answer: string): Promise<string | null>; on(listener: (ask: Ask) => void): () => void };
 type Pages = { file?(bot: string, id: string): Promise<{ name: string; type: string; bytes: Buffer } | null> };
 // Guard, when it's running: whether a bot may read what people other than the owner said.
-type Guard = { screen?(ask: { bot: string; where: string; person: string; lines: { name: string; text: string; person: string }[] }): Promise<{ held: number[]; reason: string; quiet: boolean; tell?: string }> };
+type Guard = { screen?(ask: { bot: string; where: string; person: string; lines: { name: string; text: string; person: string }[] }): Promise<{ held: number[]; reason: string; quiet: boolean; tell?: string; screens?: boolean }> };
 // A line said before a message that calls on a bot: who wrote it, and what, apart, so Guard can be asked about it.
 type Said = { head: string; name: string; person: string; text: string; owner: boolean; files: Got[]; tail: string };
 const line = (e: Said) => `${e.head}: ${e.text}${e.tail}`.slice(0, 2000);
@@ -90,6 +90,14 @@ const isText = (b: Buffer) => {
   }
 };
 const texty = /\.(txt|md|markdown|csv|tsv|json|jsonl|ya?ml|toml|ini|log|xml|html?|css|[cm]?[jt]sx?|py|rb|go|rs|java|c|h|cpp|sh|sql)$/i;
+// The longest text file from someone else Guard is asked about. A longer one, or a PDF, which Guard can't read, doesn't go
+// to a bot while Guard reads others' messages.
+const fileChars = 12_000;
+// A file whose bytes are fetched once, for Guard and then for the bot.
+const once = (got: Got): Got => {
+  let bytes: Promise<Buffer> | undefined;
+  return { ...got, bytes: () => (bytes ??= got.bytes()) };
+};
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const size = (bytes: number) => (bytes >= MiB ? `${(bytes / MiB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const lookOf = (b: Profile) => [b.shape, b.color, b.mood, b.head, b.face, b.outfit, b.tint].join(" ");
@@ -403,11 +411,36 @@ export default async function setup(fx: PluginApi) {
     if (!first) return;
     const earlier = await earlierIn(gateway, g, account, key, m, bot);
     // With Guard running, what others said goes to it first: a message it holds doesn't reach the bot, which says so in
-    // the place, and an earlier line it holds is left out. The owner's own words aren't asked about.
+    // the place, and an earlier line it holds is left out. The owner's own words aren't asked about. What comes with a
+    // message is: the message it replies to, which anyone may have written, and someone else's text files, read here
+    // first. A PDF, or a text file too long to ask about, from someone else stays out, since Guard can't read it.
     const guard = fx.need<Guard>("guard");
+    let reply = replying(m);
+    let gots = m.files ?? [];
+    const left: string[] = [];
     if (typeof guard?.screen === "function") {
       const others = earlier.said.flatMap((e, i) => (e.owner ? [] : [i]));
-      const asked = [...(mine ? [] : [{ name: m.name, text: m.text.trim() || "(files)", person: `${gateway}:${m.from}` }]), ...others.map((i) => ({ name: earlier.said[i].name, text: earlier.said[i].text, person: earlier.said[i].person }))];
+      const extra: { name: string; text: string; person: string; got?: Got }[] = reply.length ? [{ name: `the message it replies to, from ${m.replyTo?.name || "someone"}`, text: reply.join("\n"), person: "" }] : [];
+      const unread: Got[] = [];
+      if (!mine) {
+        gots = gots.map(once);
+        for (const got of gots) {
+          const kind = got.type === "application/pdf" ? "pdf" : got.type.startsWith("text/") || texty.test(got.name) ? "text" : "";
+          if (kind === "pdf") unread.push(got);
+          if (kind !== "text" || got.size > MiB) continue;
+          // One that can't be fetched or isn't text, the bot doesn't get either.
+          const bytes = await got.bytes().catch(() => undefined);
+          if (!bytes || !isText(bytes)) continue;
+          const content = bytes.toString("utf8");
+          if (content.length > fileChars) unread.push(got);
+          else extra.push({ name: `${m.name}'s file ${got.name}`, text: content, person: `${gateway}:${m.from}`, got });
+        }
+      }
+      const asked = [
+        ...(mine ? [] : [{ name: m.name, text: m.text.trim() || "(files)", person: `${gateway}:${m.from}` }]),
+        ...others.map((i) => ({ name: earlier.said[i].name, text: earlier.said[i].text, person: earlier.said[i].person })),
+        ...extra.map(({ name, text, person }) => ({ name, text, person })),
+      ];
       const verdict = asked.length ? await guard.screen({ bot: bot.id, where: `${m.shared.where} on ${g.label}`, person: mine ? "" : `${gateway}:${m.from}`, lines: asked }).catch((error: Error) => void fx.log(`Guard couldn't screen a message from ${m.shared.where}: ${error.message}`)) : undefined;
       const held = new Set(verdict?.held ?? []);
       if (!mine && held.has(0)) {
@@ -419,18 +452,26 @@ export default async function setup(fx: PluginApi) {
       for (const i of dropped) earlier.lines[i] = line({ ...earlier.said[i], text: "[a message Guard held back]", tail: "" });
       const gone = new Set(dropped.flatMap((i) => earlier.said[i].files));
       earlier.images = earlier.images.filter((f) => !gone.has(f));
+      const base = (mine ? 0 : 1) + others.length;
+      const heldExtra = extra.filter((_, j) => held.has(base + j));
+      if (heldExtra.some((e) => !e.got)) reply = ["(In reply to a message Guard held back.)"];
+      const out = new Set([...heldExtra.flatMap((e) => (e.got ? [e.got] : [])), ...(verdict?.screens ? unread : [])]);
+      for (const got of gots.filter((f) => out.has(f)))
+        left.push(`[Not sent: ${got.name}. ${unread.includes(got) ? `With Guard on, a PDF or a text file over ${fileChars.toLocaleString("en-US")} characters from someone else doesn't go to a bot: Guard can't read it first.` : "Guard held it back."}]`);
+      gots = gots.filter((f) => !out.has(f));
     }
-    const { files, notes } = await intake([...(m.files ?? []), ...earlier.images]);
+    const { files, notes } = await intake([...gots, ...earlier.images]);
+    notes.unshift(...left);
     for (let tries = 0; ; tries++) {
       const { room, fresh } = await roomFor(gateway, g, m.place, bot, m.shared.where, tries > 0, wall ? true : m.shared.private === false);
       const intro = fresh ? await introFor(gateway, g, m.shared.where) : "";
       const context = earlier.lines.length ? `Said in ${m.shared.where} ${earlier.since ? "since the last message you got from there" : "before this"}:\n${earlier.lines.join("\n")}\n\n` : "";
-      const words = [`${intro}${context}${who}: ${text}`, ...replying(m), ...notes].join("\n");
+      const words = [`${intro}${context}${who}: ${text}`, ...reply, ...notes].join("\n");
       const f = followRoom(room);
       await f.ready;
       try {
         // fxbot's page, where the owner can open the conversation, shows it without the intro, which is for the bot.
-        const shown = [`${context}${who}: ${text}`, ...replying(m), ...notes].join("\n");
+        const shown = [`${context}${who}: ${text}`, ...reply, ...notes].join("\n");
         // One that comes while the bot answers here joins that turn, as the owner's do in fxbot: a reply being written
         // stops, and the turn goes on with it, after a tool that's running. One with an image is the next turn.
         await sendSoon(bot.id, { session: room.session, label: `${m.name} on ${g.label}`.slice(0, 80), text: words, shown, files, messageId, steer: true });

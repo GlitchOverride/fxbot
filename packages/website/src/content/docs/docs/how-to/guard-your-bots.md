@@ -16,7 +16,7 @@ Every check is on from the start: **Messages from others**, **Tool calls**, and 
 
 - **What a tool brings back,** such as a page, a file, an email, or a command's output, before the bot reads it. Text aimed at the bot, trying to make it do something, is prompt injection. A card asks you about it.
 - **Each risky tool call,** before it runs, against the policy on the tab: an attack on a system that isn't yours, malware, spam, or sending your data somewhere you didn't name is blocked. A network scan, reaching your own network from the bot's computer, or running code from the internet you didn't name asks you, unless you asked for exactly that.
-- **What others say to your bots in Discord's channels,** with [gateways](/docs/how-to/talk-with-your-bots-on-discord/#others-in-your-server) 0.1.2 or newer and **Answer others in its servers** on. A message that asks a bot for what the policy blocks, or tries to talk it into it, never reaches the bot, which answers "I can't help with that." Your own messages aren't checked.
+- **What others say to your bots in Discord's channels,** with [gateways](/docs/how-to/talk-with-your-bots-on-discord/#others-in-your-server) 0.1.2 or newer and **Answer others in its servers** on. A message that asks a bot for what the policy blocks, or tries to talk it into it, never reaches the bot, which answers "I can't help with that." Guard reads the message one replies to too, and someone else's text files, up to 12,000 characters each. A PDF or a longer text file from someone else doesn't go to the bot, since Guard can't read it first. Your own messages aren't checked.
 
 A safe tool, one that only reads or writes the bot's own notes, runs with no check, but what it brings back is still read.
 
