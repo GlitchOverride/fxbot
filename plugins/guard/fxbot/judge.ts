@@ -101,12 +101,15 @@ const late = "it took too long.";
 // What each provider and model refused, so the next request leaves it out.
 const refused = new Map<string, Set<string>>();
 const optional = ["reasoning_effort", "response_format", "temperature"] as const;
+// The output a level asks for first: more thinking needs more room. The model's own default asks for 4,096.
+const caps: Record<string, number> = { none: 2048, minimal: 2048, low: 2048, medium: 4096, high: 8192, xhigh: 16384, max: 16384 };
+const most = 16_384;
 
 export type Pick = { provider: string; model: string } | null;
 
-// One check. `effort` is the reasoning a flag's second look asks for. Throws Unchecked on any failure, or when
-// `deadline` passes.
-export async function judge(fx: PluginApi, bot: string, kind: Kind, policy: string, text: string, pick: Pick, { deadline, effort = "low" }: { deadline: number; effort?: "low" | "medium" }): Promise<Answer> {
+// One check, at the thinking level `effort`, the tab's for a first look or a flag's second; empty is the model's own.
+// Throws Unchecked on any failure, or when `deadline` passes.
+export async function judge(fx: PluginApi, bot: string, kind: Kind, policy: string, text: string, pick: Pick, { deadline, effort }: { deadline: number; effort: string }): Promise<Answer> {
   const instructions = instructionsOf(kind, policy);
   const left = () => deadline - Date.now();
   if (left() <= 0) throw new Unchecked(late);
@@ -115,7 +118,7 @@ export async function judge(fx: PluginApi, bot: string, kind: Kind, policy: stri
   let raw: string;
   if (!pick || !where?.baseUrl) {
     // The bot's own model, or a provider with no address of its own, through fxbot's own request.
-    raw = await fx.models.ask(bot, { instructions, text, ...(pick ?? {}), timeoutMs: Math.max(1, left()) }).catch((error: Error) => {
+    raw = await fx.models.ask(bot, { instructions, text, ...(pick ?? {}), ...(effort ? { effort } : {}), timeoutMs: Math.max(1, left()) }).catch((error: Error) => {
       throw new Unchecked(left() <= 0 ? late : `the model didn't answer: ${error.message}`, /\b429\b/.test(error.message));
     });
   } else raw = await chat(fx, pick, where.baseUrl, kind, instructions, text, effort, left);
@@ -128,12 +131,12 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
   refused.set(key, dropped);
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
   let limited = 0;
-  // Reasoning counts against the cap. On Cerebras, a flag's second look at medium effort reasoned past 900 tokens, and
-  // 1,024 cut its answer off, so it asks for 4,096. Only what's used is billed, but Cerebras holds the whole cap against
-  // the key's tokens a minute from the moment a request starts: two checks of 2,228 tokens that wrote 344 and 709 were
-  // each charged 5,858 at 4,096. So a first look asks for 2,048, about three times the most one wrote on the owner's
-  // demo, and one cut off asks again at 4,096.
-  let cap = effort === "low" ? 2048 : 4096;
+  // Reasoning counts against the cap, so it follows the level. On Cerebras, a second look at medium reasoned past 900
+  // tokens, and 1,024 cut its answer off. Only what's used is billed, but Cerebras holds the whole cap against the
+  // key's tokens a minute from the moment a request starts: two checks of 2,228 tokens that wrote 344 and 709 were each
+  // charged 5,858 at 4,096. So a look at low asks for 2,048, about three times the most one wrote on the owner's demo,
+  // and an answer cut off asks again at twice as many, up to 16,384.
+  let cap = caps[effort] ?? 4096;
   for (let attempt = 0; attempt < 10; attempt++) {
     const body: Record<string, unknown> = {
       model: pick.model,
@@ -145,7 +148,7 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
       stream: false,
     };
     if (!dropped.has("temperature")) body.temperature = 0;
-    if (!dropped.has("reasoning_effort")) body.reasoning_effort = effort;
+    if (effort && !dropped.has("reasoning_effort")) body.reasoning_effort = effort;
     if (!dropped.has("response_format")) body.response_format = { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: schema(kind) } };
     if (left() <= 0) throw new Unchecked(limited ? "the provider refused it for its rate limit." : late, limited > 0);
     let res: Response;
@@ -157,8 +160,8 @@ async function chat(fx: PluginApi, pick: { provider: string; model: string }, ba
     if (res.ok) {
       const json = (await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] } | null;
       const choice = json?.choices?.[0];
-      if (choice?.finish_reason === "length" && cap < 4096) {
-        cap = 4096;
+      if (choice?.finish_reason === "length" && cap < most) {
+        cap = Math.min(most, cap * 2);
         continue;
       }
       if (choice?.finish_reason === "length") throw new Unchecked("the model's answer was cut off.");

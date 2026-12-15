@@ -61,10 +61,10 @@ One Chat Completions request for each check, through the provider picked on the 
 
 - **First,** Guard's instructions and the policy, the same for every check, so a host's prompt cache can keep them: about 1,000 tokens.
 - **Then the case,** each part between a fresh random `<<data …>>` and `<<end …>>` pair, with lines that look like a role, such as `system:`, escaped.
-- `temperature` 0, `reasoning_effort` `low`, or `medium` for a flag's second look, and a strict `json_schema`: `{ verdict, held, rule, quote, reason }`. A model that refuses one of those three with a 400 gets it left out from then on.
-- `max_completion_tokens` 2,048, and 4,096 for a flag's second look, which can reason past 900 tokens, since reasoning counts against it. An answer cut off at 2,048 is asked again at 4,096. Cerebras counts each request's whole cap against the key's tokens a minute, used or not, so a first look asks for no more than it needs.
+- `temperature` 0, `reasoning_effort` at the tab's **Thinking** levels, `low` for a first look and `medium` for a flag's second at first, or none for **Model's default**, and a strict `json_schema`: `{ verdict, held, rule, quote, reason }`. A model that refuses one of those three with a 400 gets it left out from then on.
+- `max_completion_tokens` by the level, since reasoning counts against it: 2,048 for `none`, `minimal`, and `low`, 4,096 for `medium` and the model's default, 8,192 for `high`, and 16,384 above. An answer cut off is asked again at twice as many, up to 16,384. On Cerebras a second look at `medium` reasoned past 900 tokens. Cerebras counts each request's whole cap against the key's tokens a minute, used or not, so a look asks for no more than its level needs.
 - A 429 tries again after a quarter of a second, then twice as long each time, or as long as its `Retry-After` says, while the check's time allows. Past that, it's a failed check, written down as the provider's limit.
-- With no model picked, or a provider with no address of its own, the check goes through fxbot's own request (`fx.models.ask`) on each bot's model.
+- With no model picked, or a provider with no address of its own, the check goes through fxbot's own request (`fx.models.ask`) on each bot's model, at the same level, lowered to one the model offers.
 
 ## The policy
 
@@ -110,9 +110,10 @@ screen(ask: {
 
 ## Tables
 
-In the plugin's own schema, `plugin_guard`, from `fxbot/migrations/0001_guard.sql`:
+In the plugin's own schema, `plugin_guard`, from `fxbot/migrations/`:
 - `model`: the provider and model that check, one row, none for each bot's own
 - `policy`: your text, one row, none for the default
+- `thinking`: the levels for a first look and a flag's second, one row, none for `low` and `medium`, from `0002_thinking.sql`
 - `checks`: each check that wasn't allowed: the bot, session, turn, kind, tool or place, what Guard did, what decided it (the floor, taint, the cap, 3 blocks, strikes, the model, the provider's limit, or a failed check), whether it was only watched, the reason, the quote, the person, and its milliseconds, kept 30 days
 - `strikes`: each person's held messages in the last day, and when they're quiet until
 
@@ -135,6 +136,7 @@ A bot moving to another fxbot takes nothing from Guard. Removing the plugin drop
 | `fxbot/server.ts` | Turns, the limits, the three checks, the screen, and the routes |
 | `fxbot/judge.ts` | The request, its instructions, and the default policy |
 | `fxbot/migrations/0001_guard.sql` | Its four tables |
+| `fxbot/migrations/0002_thinking.sql` | The **Thinking** levels |
 | `fxbot/page.jsx` | Its tab in Settings |
 | `fxbot/page.js` | `page.jsx`, built |
 | `package.json` | `"type": "module"`, for the server code |

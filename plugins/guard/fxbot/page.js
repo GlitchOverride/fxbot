@@ -19,13 +19,21 @@ const when = (at) => new Date(at).toLocaleString(void 0, {
 	minute: "2-digit"
 });
 const heading = "font-medium";
+const ladder = [
+	"none",
+	"low",
+	"medium",
+	"high"
+];
 function Model() {
 	const [picked, setPicked] = (0, react.useState)(null);
 	const [providers, setProviders] = (0, react.useState)([]);
 	const [error, setError] = (0, react.useState)("");
 	const [saved, setSaved] = (0, react.useState)(false);
+	const [levels, setLevels] = (0, react.useState)(null);
 	(0, react.useEffect)(() => {
 		call("model").then(setPicked, (e) => setError(e.message));
+		call("thinking").then(setLevels, (e) => setError(e.message));
 		_fxbot_app.client.providers.list().then((list) => setProviders(list.filter((p) => p.chat !== false)), () => {});
 	}, []);
 	if (!picked) return error ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
@@ -37,6 +45,12 @@ function Model() {
 		setSaved(false);
 		setError("");
 		if (!next.provider || next.model) call("model", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
+	};
+	const think = (next) => {
+		setLevels(next);
+		setSaved(false);
+		setError("");
+		call("thinking", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
 	};
 	const gone = picked.provider && providers.length > 0 && !providers.some((p) => p.id === picked.provider);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
@@ -77,6 +91,34 @@ function Model() {
 				}),
 				placeholder: "Pick a model"
 			}),
+			levels && !gone && (!picked.provider || picked.model) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.ThinkingField, {
+					label: "Thinking, first look",
+					provider: picked.provider,
+					model: picked.model,
+					value: levels.first,
+					onChange: (first) => think({
+						...levels,
+						first
+					}),
+					levels: ladder
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.ThinkingField, {
+					label: "Thinking, a flag's second look",
+					provider: picked.provider,
+					model: picked.model,
+					value: levels.second,
+					onChange: (second) => think({
+						...levels,
+						second
+					}),
+					levels: ladder
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					className: "text-muted-foreground",
+					children: "How hard the model thinks before it answers. Every check takes a first look, and each risky call waits for it, so a low level keeps turns quick. A flag gets a second look, which must agree. Higher is slower, and costs more."
+				})
+			] }),
 			saved && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 				className: "text-muted-foreground",
 				children: "Saved. The next check uses this."

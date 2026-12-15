@@ -11,14 +11,19 @@ const call = async (path, method = "GET", body) => {
 };
 const when = (at) => new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const heading = "font-medium";
+// The levels to offer when the model's list names none, as for a model models.dev doesn't know. Guard sends the one
+// picked, and leaves it out if the model refuses it.
+const ladder = ["none", "low", "medium", "high"];
 
 function Model() {
   const [picked, setPicked] = useState(null);
   const [providers, setProviders] = useState([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [levels, setLevels] = useState(null);
   useEffect(() => {
     void call("model").then(setPicked, (e) => setError(e.message));
+    void call("thinking").then(setLevels, (e) => setError(e.message));
     void client.providers.list().then((list) => setProviders(list.filter((p) => p.chat !== false)), () => {});
   }, []);
   if (!picked) return error ? <p className="text-sm text-destructive">{error}</p> : null;
@@ -27,6 +32,12 @@ function Model() {
     setSaved(false);
     setError("");
     if (!next.provider || next.model) void call("model", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
+  };
+  const think = (next) => {
+    setLevels(next);
+    setSaved(false);
+    setError("");
+    void call("thinking", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
   };
   const gone = picked.provider && providers.length > 0 && !providers.some((p) => p.id === picked.provider);
   return (
@@ -42,6 +53,13 @@ function Model() {
         ))}
       </ui.NativeSelect>
       {picked.provider && !gone && <ui.ModelField id="guard-model" provider={picked.provider} value={picked.model} onChange={(model) => save({ ...picked, model })} placeholder="Pick a model" />}
+      {levels && !gone && (!picked.provider || picked.model) && (
+        <>
+          <ui.ThinkingField label="Thinking, first look" provider={picked.provider} model={picked.model} value={levels.first} onChange={(first) => think({ ...levels, first })} levels={ladder} />
+          <ui.ThinkingField label="Thinking, a flag's second look" provider={picked.provider} model={picked.model} value={levels.second} onChange={(second) => think({ ...levels, second })} levels={ladder} />
+          <p className="text-muted-foreground">How hard the model thinks before it answers. Every check takes a first look, and each risky call waits for it, so a low level keeps turns quick. A flag gets a second look, which must agree. Higher is slower, and costs more.</p>
+        </>
+      )}
       {saved && <p className="text-muted-foreground">Saved. The next check uses this.</p>}
       {picked.provider && !gone && !picked.model && <p className="text-muted-foreground">Pick a model to save this.</p>}
       {gone && <p className="text-destructive">That provider is gone, so checks fail and ask you. Pick another.</p>}

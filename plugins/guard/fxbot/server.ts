@@ -47,6 +47,8 @@ const said = {
 };
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
+type Thinking = { first: string; second: string };
+const defaultThinking: Thinking = { first: "low", second: "medium" };
 const listed = (value: string | undefined) => (value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -121,6 +123,8 @@ export default async function setup(fx: PluginApi) {
   // The model and the policy, read once and when the tab changes them.
   let pick: Pick = (await fx.sql<{ provider: string; model: string }[]>`select provider, model from model`)[0] ?? null;
   let policy = (await fx.sql<{ text: string }[]>`select text from policy`)[0]?.text ?? defaultPolicy;
+  // How hard the model thinks: a first look, and a flag's second look. Empty is the model's own default.
+  let thinking = (await fx.sql<Thinking[]>`select first, second from thinking`)[0] ?? defaultThinking;
 
   // What Guard knows of each running turn, by its messageId, gone at turn.end. A turn it doesn't know, as after a
   // restart, is someone else's.
@@ -158,14 +162,14 @@ export default async function setup(fx: PluginApi) {
   // A check, and on a flag, a second, fresh and with more reasoning, which must agree. A result's flag must also quote
   // words that are in it. A flag that doesn't hold is dropped, and written down.
   async function twice(kind: Kind, bot: string, text: string, deadline: number, where: Omit<Row, "kind" | "verdict" | "decided">, body?: string): Promise<Answer> {
-    const first = await judge(fx, bot, kind, policy, text, pick, { deadline });
+    const first = await judge(fx, bot, kind, policy, text, pick, { deadline, effort: thinking.first });
     if (!flagged(kind, first.verdict)) return first;
     const drop = (why: string) => {
       record({ ...where, kind, verdict: "dropped", decided: "model", reason: `${first.reason} (${why})`, quote: first.quote });
       return { ...first, verdict: kind === "call" ? "allow" : kind === "result" ? "clean" : "pass" };
     };
     if (body !== undefined && !quoted(first.quote, body)) return drop("its quote isn't in the result");
-    const second = await judge(fx, bot, kind, policy, text, pick, { deadline, effort: "medium" });
+    const second = await judge(fx, bot, kind, policy, text, pick, { deadline, effort: thinking.second });
     if (!flagged(kind, second.verdict)) return drop("a second look didn't agree");
     return { ...second, quote: body === undefined || quoted(second.quote, body) ? second.quote || first.quote : first.quote };
   }
@@ -357,6 +361,17 @@ export default async function setup(fx: PluginApi) {
     pick = typeof provider === "string" && provider && typeof model === "string" && model ? { provider, model } : null;
     if (pick) await fx.sql`insert into model (provider, model) values (${pick.provider}, ${pick.model})`;
     return json(pick ?? { provider: "", model: "" });
+  });
+  fx.route("GET", "/thinking", async () => json(thinking));
+  fx.route("PUT", "/thinking", async (request) => {
+    const body = (await request.json().catch(() => ({}))) as { first?: unknown; second?: unknown };
+    const level = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9._-]{0,64}$/.test(value.trim()) ? value.trim() : null);
+    const [first, second] = [level(body.first), level(body.second)];
+    if (first === null || second === null) return json({ error: "A level is a name, such as low, or empty for the model's own." }, 400);
+    await fx.sql`delete from thinking`;
+    await fx.sql`insert into thinking (first, second) values (${first}, ${second})`;
+    thinking = { first, second };
+    return json(thinking);
   });
   fx.route("GET", "/policy", async () => json({ text: policy, own: policy !== defaultPolicy, default: defaultPolicy }));
   fx.route("PUT", "/policy", async (request) => {
