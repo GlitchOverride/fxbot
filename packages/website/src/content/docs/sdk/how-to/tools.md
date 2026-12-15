@@ -76,7 +76,7 @@ const page = (await fxbot.plugins.preview(ref)) as McpPreview;
 const server = await fxbot.plugins.add(ref, page.hash);
 ```
 
-Then carry on from step 3 above. A card's `from` is `fxbot` for fxbot's list, `github` for GitHub's registry, or `official`. `{ everything: true }` adds the official registry's results, for searches of 3 characters or more.
+Then carry on from step 3 above. A card's `from` is `fxbot` for fxbot's list, `github` for GitHub's registry, or `official` for the MCP Registry, and its `tier` is `official` or `listed` for fxbot's list and `unlisted` for the rest ([Listings](/sdk/reference/listings/)). `{ everything: true }` adds the MCP Registry's results, for searches of 3 characters or more.
 
 The copy of GitHub's registry fills in when `createFxbot` starts and every hour after. An app started with `syncRegistry: false` has nothing to search until a sync has run. It can still add an entry by its name: `{ registry: "<name>" }`.
 

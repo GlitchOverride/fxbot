@@ -31,9 +31,13 @@ The page's code carries no credentials, and its build reads no `.env`.
 
 The library serves what chats hold as data, never as a page. Images are checked from their bytes. Documents are served as plain text, with `nosniff` and a sandbox that runs nothing, even opened in a tab of their own. The library never serves HTML or SVG as themselves. The Pages plugin runs a bot's HTML page in a sandboxed frame of its own, as [Keep what a bot writes](/docs/how-to/keep-what-a-bot-writes/) describes.
 
-## Vetted plugins
+## fxbot's lists
 
-By default, fxbot finds and adds only the plugins on its own lists, which the project vets, tagged **fxbot**. Until you turn on **Show unvetted plugins**, on **Browse** in **Plugins**, fxbot asks none of the public registries, and its server refuses to look at or add anything else: an MCP server by its address, a public registry's entry, a skill from skills.sh, or a repository. Plugins you already added keep working either way. Vetting is the project's choice of what to list, not a review of every version that follows.
+By default, fxbot finds and adds only the plugins on its own lists. Each has a label, which says who made it and what fxbot checked, not what it does:
+- **Official** plugins are fxbot's own, from its repository, and ship with its releases.
+- **Listed** plugins are other people's, on the list because their makers asked. A check confirms that whoever asked made the plugin, and that it's where its listing says. Nobody at fxbot reviews a Listed plugin's code, or any version after it was listed.
+
+Until you turn on **Show unlisted plugins**, on **Browse** in **Plugins**, fxbot asks none of the public registries, and its server refuses to look at or add anything else: an MCP server by its address, a public registry's entry, a skill from skills.sh, or a repository. Plugins you already added keep working either way. A plugin taken off the list keeps running, labeled **Unlisted**. One taken down for doing harm is marked **Unsupported** on every fxbot within the hour, so it stops. How a plugin gets listed and taken down is in [Listings](/sdk/reference/listings/).
 
 ## MCP servers
 
@@ -41,11 +45,11 @@ A remote MCP server's tools are code fxbot doesn't control, and a call may not b
 
 Adding a server makes fxbot's server fetch its address. So fxbot takes HTTPS only, and refuses local and private addresses, the tailnet's included, unless you allow one for a server you run. A server's key, headers, and OAuth client are sealed like a provider's.
 
-A registry entry says who published it, checked by the registry, but not that its server is safe or theirs. Its page shows the server's host, in red when it isn't on the publisher's domain, and nothing is saved before **Add**. If the entry changes between the page and **Add**, fxbot refuses and shows the page again. fxbot fetches its own lists every hour, GitHub's MCP registry every hour while unvetted plugins are on or a server from it is installed, and the official registry only when you tick **Search everything**, which sends it your search words. It loads no icons from them.
+A registry entry says who published it, checked by the registry, but not that its server is safe or theirs. Its page shows the server's host, in red when it isn't on the publisher's domain, and nothing is saved before **Add**. If the entry changes between the page and **Add**, fxbot refuses and shows the page again. fxbot fetches its own lists every hour, GitHub's MCP registry every hour while unlisted plugins are shown or a server from it is installed, and the MCP Registry only when you tick **Search everything**, which sends it your search words. It loads no icons from them.
 
 ## Skills
 
-A skill is someone else's instructions, which a bot follows like its own. fxbot shows a skill's `SKILL.md` before you add it, and keeps it pinned to the commit of its repository that page came from. When its files change there, it waits for you to update it. Nothing in a skill runs: fxbot keeps only its text files, and bots read its scripts as text. With unvetted plugins on, each search sends its words to skills.sh, and adding a skill fetches its repository from GitHub.
+A skill is someone else's instructions, which a bot follows like its own. fxbot shows a skill's `SKILL.md` before you add it, and keeps it pinned to the commit of its repository that page came from. When its files change there, it waits for you to update it. Nothing in a skill runs: fxbot keeps only its text files, and bots read its scripts as text. With unlisted plugins shown, each search sends its words to skills.sh, and adding a skill fetches its repository from GitHub.
 
 ## Plugins with code
 

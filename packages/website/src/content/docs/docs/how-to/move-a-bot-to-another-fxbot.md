@@ -60,7 +60,7 @@ It sends the file, asks for the passphrase, and prints what the file brings. For
 | Its memories | With their vectors. Team memories it saved itself come as its own: the new fxbot's other bots don't get them, and on the old fxbot they stay the team's. |
 | Its library | Every item it has. An item the new fxbot holds already, the same bytes, stays one item, and the bot's old links to it still open. |
 | Its providers | The one it uses, and any its earlier chats ran on, with their ids and keys, so each chat carries on as it was. The new fxbot may then have two entries for one service. One the new fxbot has already, by the same id, as after a restore, stays as it is. One signed in with your account, such as ChatGPT, comes without its sign-in: sign in again in **Settings** › **Providers**. |
-| MCP servers and skills | Those on for it, with their settings, keys, and the tools you allowed. One the new fxbot doesn't have is added, on for this bot alone. A server that isn't one of fxbot's picks is added only with unvetted plugins on there, with **Show unvetted plugins** in **Plugins**, and otherwise comes as a note. A code plugin it had on that isn't on the new fxbot comes as a note: add it from **Plugins**. |
+| MCP servers and skills | Those on for it, with their settings, keys, and the tools you allowed. One the new fxbot doesn't have is added, on for this bot alone. A server that isn't on fxbot's lists is added only with unlisted plugins shown there, with **Show unlisted plugins** in **Plugins**, and otherwise comes as a note. A code plugin it had on that isn't on the new fxbot comes as a note: add it from **Plugins**. |
 | Its switches | Each plugin's switch in its settings, for the plugins the new fxbot has |
 
 Each plugin brings its own part:

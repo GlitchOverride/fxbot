@@ -1,14 +1,14 @@
 ---
 title: "Add an MCP server"
-description: "Give your bots the tools of a remote MCP server: a plugin that carries one server. fxbot's picks are on Browse. With unvetted plugins on, so is GitHub's MCP registry, and adding a server by its address."
+description: "Give your bots the tools of a remote MCP server: a plugin that carries one server. The ones on fxbot's lists are on Browse. With unlisted plugins shown, so is GitHub's MCP registry, and adding a server by its address."
 ---
 
-Give your bots the tools of a remote MCP server: a plugin that carries one server. fxbot's picks are on **Browse**. With unvetted plugins on, so is GitHub's MCP registry, and adding a server by its address.
+Give your bots the tools of a remote MCP server: a plugin that carries one server. The ones on fxbot's lists are on **Browse**. With unlisted plugins shown, so is GitHub's MCP registry, and adding a server by its address.
 
 ## From Browse
 
-1. Open **Plugins**, the puzzle button at the bottom of the sidebar, and choose **Browse**. fxbot's picks are listed first, tagged **fxbot**: a server says **MCP server** beside its name.
-2. To find another, type in the search above the tabs. With unvetted plugins on, servers from fxbot's copy of GitHub's MCP registry show below fxbot's picks. fxbot refreshes that copy every hour while it's on.
+1. Open **Plugins**, the puzzle button at the bottom of the sidebar, and choose **Browse**. The servers on fxbot's lists are under **Official** or **Listed**, each with its label: a server says **MCP server** beside its name. A Listed server is someone else's, and its page says who made it.
+2. To find another, type in the search above the tabs. With unlisted plugins shown, servers from fxbot's copy of GitHub's MCP registry show below **Listed**, labeled **Unlisted**. fxbot refreshes that copy every hour while it's on.
 3. Choose a result to open its page. fxbot looks at the server and shows where it runs, how it signs in, the keys it needs, and who published it.
 4. For a server that needs a key, paste it into the field the page names.
 5. Choose the **Add** button, which names the server. fxbot shows it under **Installed**.
@@ -18,7 +18,7 @@ Give your bots the tools of a remote MCP server: a plugin that carries one serve
 
 ## By its address
 
-For a server the registry doesn't list. Its docs give the address, often ending in `/mcp`. This needs unvetted plugins on.
+For a server the registry doesn't list. Its docs give the address, often ending in `/mcp`. This needs unlisted plugins shown.
 
 1. On **Browse**, under **MCP servers**, choose **Add by address**.
 2. Paste the address and choose **Look**. fxbot shows the server's name, and either its tools, **Takes a key**, or **Signs in with OAuth**.
@@ -29,8 +29,8 @@ A bot's **Edit** page lists the servers too, in its **Plugins** section. A serve
 
 ## When it goes differently
 
-- **Browse shows only fxbot's picks.** Turn on **Show unvetted plugins**, below them. fxbot doesn't vet what that shows.
-- **The search doesn't find it.** Tick **Search everything** to look in the official MCP registry as well. Nobody reviews its entries, so check who published one before you add it.
+- **Browse shows only Official and Listed.** Turn on **Show unlisted plugins**, below them. Nothing it adds is on fxbot's lists.
+- **The search doesn't find it.** Tick **Search everything** to look in the MCP Registry as well. Nobody reviews its entries, so check who published one before you add it.
 - **The page warns that the server isn't on the publisher's domain.** The registry checks who published an entry, not where its server runs. Add it only if you trust that host.
 - **The page says it runs on this machine.** That server is a program, not a remote server, and fxbot can't add it yet.
 - **The address is local or private.** fxbot refuses it unless you tick **Allow a local address**. Tick it only for a server you run: it can then reach this machine and your private network.

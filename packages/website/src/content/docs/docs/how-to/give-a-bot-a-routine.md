@@ -5,7 +5,7 @@ description: "A routine is a task a bot runs on a schedule, such as a morning su
 
 A routine is a task a bot runs on a schedule, such as a morning summary, with everything it has. It tells you in its chat, with what it saved, and stays quiet when there's nothing to say.
 
-1. Add **routines** from **Plugins**, on **Browse**, where fxbot's picks list it. It needs fxbot 0.6.0 or newer.
+1. Add **routines** from **Plugins**, on **Browse**, under **Official**. It needs fxbot 0.6.0 or newer.
 2. Check **Time zone** in **Settings** › **General**. The first browser to open fxbot set it, and every schedule uses it.
 3. In the bot's own chat, say what you want, in your own words: "every weekday at 8, summarize my calendar and unread mail", or "tomorrow at 9, remind me to call the vet".
 4. The bot saves it, and the reply shows when it runs, with **Remove**, in case that isn't what you meant. It's on from then, and first runs at its next time.

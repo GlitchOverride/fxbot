@@ -8,7 +8,7 @@ fxbot is a small core that every install runs, and plugins that each owner adds 
 
 A feature is core only when it is one of these:
 - **What every bot needs:** a model, its instructions, a chat that lasts, its files, its memory, and context that fits the model.
-- **What plugins plug into:** what a plugin can carry (code, MCP servers, and skills), finding, vetting, adding, and updating plugins, and the plugin API.
+- **What plugins plug into:** what a plugin can carry (code, MCP servers, and skills), finding, labeling, adding, and updating plugins, and the plugin API.
 - **What fxbot needs to run:** install, updates, migrations, and sealed secrets.
 
 Everything else is a plugin. A knowledge graph, chat rooms, web search, a password manager, and herdr are plugins.

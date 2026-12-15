@@ -22,19 +22,19 @@ The code:
 - **`plugins/`:** fxbot's own plugins, outside the workspaces, added from GitHub like anyone's: the computer, with a room's computer when chat rooms is added, chat rooms, dreams, routines, messages, subagents, permissions, pages, mermaid, soul, web, which reads and searches the web through providers, web pairing, herdr, gateways, the part every chat app's plugin shares, with telegram and discord, its first chat apps, and phone, with SignalWire's SIP account for calls on a phone line.
 - **`deploy/app/`:** the app install, on a Mac, Linux, or Windows in WSL 2: `install.sh`, the one line served at fxbot.sh/install.sh; `fxbot.ts`, the `fxbot` command that runs Node, Postgres, and the embedder as the user's own service, with the computer in a Lima VM on a Mac; and `build.sh`, which builds each OS's archive for a release.
 - **`setup.sh` and the rest of `deploy/`:** the container release, for servers: fxbot, pgvector's Postgres, and a local embedder under podman or docker, with a host `fxbot` command for updates, backups, and uninstall.
-- **`scripts/`:** what writes generated files (provider logos, blob data, screenshots, the link card), and the plugins' `minFxbot` check.
+- **`scripts/`:** what writes generated files (provider logos, blob data, screenshots, the link card), the plugins' `minFxbot` check, and the check on fxbot's lists of plugins.
 
 How it fits together:
 - Records live in Postgres, and so do the chats: libfx's sessions, through Workflow's Postgres World.
 - A plugin carries any mix of code, MCP servers, and skills. Its code changes the app through the plugin API: hooks into turns and tool calls, tools, routes, tables in a schema of its own, settings, sessions of its own, and places in the page. Plugins use one another through `fx.provide` and `fx.need`.
 - A plugin says the oldest fxbot it runs on, and `plugin-breaks.json` lists what each release broke, so one that can't run shows **Unsupported**.
-- There is no test suite or CI.
+- There is no test suite, and no CI except the check on listing pull requests.
 
 ## Rules
 
 - Prefer the smallest change that meets the task. Drop an older convention when it fights that.
 - Before building a feature, ask: is it core, or a plugin? The default is plugin. Follow [Core or plugin](CONVENTIONS.md#core-or-plugin), and say which in the phase doc. When a plugin can't do what it needs, widen the plugin API with the smallest hook it needs, not the feature.
-- `main` holds releases, and updates to the site between them. Commit to the open `release/<next version>` branch, never to `main`; the owner merges and releases ([README: Releasing](README.md#releasing)).
+- `main` holds releases, and updates to the site between them. Commit to the open `release/<next version>` branch, never to `main`; the owner merges and releases ([README: Releasing](README.md#releasing)). A listing is the one change that goes to `main`: a maker's pull request that adds an entry to `listed` in one of the lists ([Listings](docs/_completed/phases/listings.md)).
 - Commit as you go. When a piece of work is done and its checks pass, commit it on the open release branch, with a message that says what changed, so the owner only has to push. Keep unrelated changes in separate commits. Don't push, merge, or tag unless the owner asks.
 - A change that removes or breaks something in the plugin API adds a line to `packages/sdk/src/plugin-breaks.json`, and a note under `## Unreleased` ([plugin compatibility](docs/_completed/phases/plugin-compatibility.md)). A plugin in `plugins/` that starts using something newer raises its `minFxbot`.
 - A schema change is a new numbered file in `packages/sdk/src/migrations/`. Never edit or remove one that has shipped in a release. Note it under `## Unreleased` in `CHANGELOG.md`, for the release's Before upgrading list.
@@ -68,6 +68,7 @@ Run these from the repository root after `npm install`, with Node 22.18 or newer
   - `npm run typecheck --prefix packages/web-app` checks the app, its workers, and the Worker, and `npx tsc -p plugins/web-pairing` the plugin's server.
   - `npm run dev --prefix packages/web-app` builds the app and runs the Worker at `http://localhost:8771`, with frames at `http://<frame>.localhost:8771`. Point a disposable fxbot's **Settings** › **Web pairing** › relay at `ws://localhost:8771/signal`.
   - The plugin's `server.js` and `page.js` are built by the commands in its README. Commit them.
+- `node scripts/check-listings.mjs` checks fxbot's lists of plugins, MCP servers, and skills: run it after changing one. `--pr <number>` checks a listing pull request and its author, through `gh`. It reads GitHub, so it needs the network.
 - `git diff --check` checks whitespace on tracked changes. New files need a separate look; untracked files are outside that diff.
 
 There are no automated tests. Behavior is checked by hand, in a browser or with `curl`, as each phase doc's checklist describes. `npm run server` needs Postgres (a checkout's comes from `deploy/compose.dev.yaml`), `FXBOT_DATABASE_URL`, and `FXBOT_SECRET_KEY_FILE`, from the environment or `.env` (see the README). Point checks at a disposable database and `FXBOT_DATA`, and at another port with `FXBOT_PORT`. Check the release compose file with another `COMPOSE_PROJECT_NAME`, `FXBOT_PORT`, and `FXBOT_ROOT`, so it stays clear of a real install on the same machine. Do not claim a check passed unless it ran.

@@ -61,6 +61,7 @@ What a release breaks is in fxbot's [`plugin-breaks.json`](https://fxbot.sh/plug
 | `since` and `uses` | Its `minFxbot` is below `since`, and its server or page code names one of `uses`, as a whole word |
 | `since` alone | Its `minFxbot` is below `since` |
 | `plugin` and `below` | It's that plugin, at a version below `below` |
+| `plugin`, `below`, and `repo` | It's that plugin, from that GitHub repository, at a version below `below`. Since 0.16.0, for taking down a listed plugin without stopping another of the same name; an older fxbot stops every plugin of that name |
 
 A line applies on a fxbot at `since` or later. A plugin it fits is **Unsupported** there: it doesn't run, its files, settings, and tables stay, and it can't be added. To say a plugin has moved on from a break, raise its `minFxbot` to `since`. A plugin that needs one that's **Unsupported** gets `null` from `fx.need`, as it does for any plugin that isn't running.
 
@@ -384,8 +385,8 @@ The page's styles hold only the classes the app uses. A plugin brings its own CS
 
 | Source | How |
 | --- | --- |
-| GitHub | **Plugins**, on **Browse**, under **From GitHub**, with unvetted plugins on: `owner/repo`, or `owner/repo/folder`. Its page pins the repository's newest commit, and shows its code. **Add** writes its files to `FXBOT_DATA/plugins/<name>/<commit>/`. |
-| fxbot's list | `plugins-registry.json` on fxbot's site, read hourly, tagged **fxbot** |
+| GitHub | **Plugins**, on **Browse**, under **From GitHub**, with unlisted plugins shown: `owner/repo`, or `owner/repo/folder`. Its page pins the repository's newest commit, and shows its code. **Add** writes its files to `FXBOT_DATA/plugins/<name>/<commit>/`. |
+| fxbot's list | `plugins-registry.json` on fxbot's site, read hourly: **Official** for fxbot's own, and **Listed** for others' (see [Listings](/sdk/reference/listings/)) |
 | A folder | `FXBOT_PLUGIN_DIRS`, in a checkout. Added on first sight, loaded at start, and loaded again a moment after its files change |
 
 - From GitHub, files are text only, up to 2 MiB each and 20 MB in all.

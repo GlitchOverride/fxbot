@@ -162,6 +162,7 @@ export const topics: Topic[] = [
           { slug: "how-to/memories", label: "Work with memories" },
           { slug: "how-to/web-page", label: "Build a page on the client" },
           { slug: "how-to/write-a-plugin", label: "Write a plugin" },
+          { slug: "how-to/publish-a-plugin", label: "Publish a plugin" },
         ],
       },
       {
@@ -173,6 +174,7 @@ export const topics: Topic[] = [
           { slug: "reference/client", label: "The client" },
           { slug: "reference/http-api", label: "HTTP API" },
           { slug: "reference/plugin-api", label: "Plugin API" },
+          { slug: "reference/listings", label: "Listings" },
         ],
       },
       {
