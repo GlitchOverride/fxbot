@@ -45,7 +45,7 @@ A card from your own chat waits for as long as you take, and the bot waits with 
 
 ## Pick the reviewer
 
-**Settings** › **Permissions** has the reviewer. It's each bot's own model at first, or you can pick a provider and model for every bot. A small, fast one is usually enough, and costs less.
+**Settings** › **Permissions** has the reviewer. It's each bot's own model at first, or you can pick a provider and model for every bot. A small, fast one is usually enough, and costs less. **Thinking** under it sets how hard the reviewer thinks, from **Model's default**, the start, to the levels the model offers. Each risky call waits for the reviewer, so a low level keeps turns quick.
 
 The reviewer sees what you wrote and the action. When a bot works on what you asked another bot, which passed it on, the reviewer sees what you asked, in your words, too. It allows everyday work, such as editing files, running builds and tests, installing packages, and starting services, whether or not you asked for that step. It asks you about what's risky, unless you plainly asked for it: deleting what can't be put back, changing something outside the bot's own computer, such as a remote API, a deploy, or a push, touching secrets such as keys and passwords, weakening security, and spending money. It doesn't see tool results, what other bots said, or the rest of the chat, so what fooled the bot can't reach it, except through the action itself.
 
