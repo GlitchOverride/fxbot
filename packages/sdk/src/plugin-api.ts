@@ -213,8 +213,8 @@ export type PluginApi = {
      * text, and throws on a failure or after `timeoutMs`, 60 seconds by default. Keys stay on the server. Since 0.6.0.
      * `effort` is the thinking level, such as `low`, lowered to one the model offers, as a bot's is; on a server that
      * speaks Chat Completions, it's the request's `reasoning_effort`. Left out, or empty, the model's own default runs.
-     * Since 0.16.0. */
-    ask(bot: string, request: { instructions: string; text: string; provider?: string; model?: string; effort?: string; timeoutMs?: number }): Promise<string>;
+     * `maxOutputTokens` is the most it may write, reasoning included, on such a server. Both since 0.16.0. */
+    ask(bot: string, request: { instructions: string; text: string; provider?: string; model?: string; effort?: string; maxOutputTokens?: number; timeoutMs?: number }): Promise<string>;
   };
   /** The providers the owner added, and requests to them with their keys, which stay on the server. A plugin brings
    * entries of its own to the Add provider page with `providers` in its plugin.json: catalog entries with

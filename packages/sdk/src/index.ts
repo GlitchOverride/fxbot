@@ -254,14 +254,15 @@ export async function createFxbot(options: FxbotOptions) {
       },
       // One tool-free request, on the bot's provider and model, or the ones named.
       models: {
-        async ask(bot, { instructions, text, provider, model, effort, timeoutMs = 60_000 }, plugin) {
+        async ask(bot, { instructions, text, provider, model, effort, maxOutputTokens, timeoutMs = 60_000 }, plugin) {
           started();
           if (effort !== undefined && (typeof effort !== "string" || !/^[A-Za-z0-9._-]{0,64}$/.test(effort.trim()))) fail(400, "effort must be a level's name, such as low, or empty for the model's own");
+          if (maxOutputTokens !== undefined && !(Number.isInteger(maxOutputTokens) && maxOutputTokens > 0 && maxOutputTokens <= 1_000_000)) fail(400, "maxOutputTokens must be a whole number of tokens, 1 to 1,000,000");
           const profile = await get(bot);
           const record = await providers.get(provider ?? profile.provider);
           const options = { ...(await providers.options(record)), hooks: events.hooks({ source: `plugin.${plugin}`, bot }) };
           const id = model ?? (provider ? record.model : await modelFor(profile));
-          return summarize(options, await askedAt(record, options, id, effort?.trim() ?? ""), [instructions], text, undefined, undefined, timeoutMs);
+          return summarize(options, await askedAt(record, options, id, effort?.trim() ?? "", maxOutputTokens), [instructions], text, undefined, undefined, timeoutMs);
         },
       },
       machine: options.machine ?? null,
@@ -523,20 +524,29 @@ export async function createFxbot(options: FxbotOptions) {
   // The model a plugin's one request runs, at the thinking level it asked for, lowered to one the model offers, as a
   // bot's is. A provider libfx sends levels for gets libfx's own. Any other is a server that speaks Chat Completions,
   // which gets it as the request's `reasoning_effort`: as asked when the model's list doesn't name its levels, as for
-  // a model models.dev doesn't know. No level is the model's own default, and sends nothing.
-  async function askedAt(record: ProviderRecord, options: Record<string, unknown>, model: string, level: string) {
-    if (!level || !model) return model;
+  // a model models.dev doesn't know. No level is the model's own default, and sends nothing. Such a server also gets
+  // `most`, the most it may write, as the request's output limit: Cerebras holds a request's whole limit against the
+  // key's tokens a minute, and with none sent, held about 16,000 for a 100-token review on the demo.
+  async function askedAt(record: ProviderRecord, options: Record<string, unknown>, model: string, level: string, most?: number) {
+    if (!model) return model;
+    type Custom = { models?: Record<string, object> };
+    const custom = options.provider && typeof options.provider === "object" ? (options.provider as Custom) : undefined;
+    const set = (fields: object) => {
+      const now = options.provider as Custom;
+      const models = now.models ?? {};
+      options.provider = { ...now, models: { ...models, [model]: { ...models[model], ...fields } } };
+    };
+    if (custom && most) set({ maxOutputTokens: most });
+    if (!level) return model;
     const efforts = (await providers.models(record.id).catch(() => [])).find((m) => m.id === model)?.efforts;
     if (effortKinds.includes(record.kind)) {
       const runs = effortFor(level, efforts);
       return runs ? { id: model, effort: runs } : model;
     }
-    const custom = options.provider;
-    if (!custom || typeof custom !== "object") return model;
+    if (!custom) return model;
     const runs = efforts?.length ? effortFor(level, efforts) : level;
     if (!runs) return model;
-    const models = (custom as { models?: Record<string, object> }).models ?? {};
-    options.provider = { ...custom, models: { ...models, [model]: { ...models[model], reasoningEfforts: { [runs]: { reasoning_effort: runs } } } } };
+    set({ reasoningEfforts: { [runs]: { reasoning_effort: runs } } });
     return { id: model, effort: runs };
   }
 
