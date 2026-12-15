@@ -1,7 +1,7 @@
 let react = require("react");
 let _fxbot_app = require("@fxbot/app");
 let react_jsx_runtime = require("react/jsx-runtime");
-// fxbot/page.jsx
+// ../../../../../tmp/claude-0/-root-github-fxbot/3274ee40-10eb-4a21-bf36-a21129e8a8fc/scratchpad/dc/perm/fxbot/page.jsx
 async function call(path, method = "GET", body) {
 	const res = await (0, _fxbot_app.api)(path, {
 		method,
@@ -486,8 +486,10 @@ function Reviewer() {
 	const [providers, setProviders] = (0, react.useState)([]);
 	const [error, setError] = (0, react.useState)("");
 	const [saved, setSaved] = (0, react.useState)(false);
+	const [effort, setEffort] = (0, react.useState)(null);
 	(0, react.useEffect)(() => {
 		call("reviewer").then(setPicked, (e) => setError(e.message));
+		call("thinking").then((t) => setEffort(t.effort), () => {});
 		_fxbot_app.client.providers.list().then((list) => setProviders(list.filter((p) => p.chat !== false)), () => {});
 	}, []);
 	if (!picked) return null;
@@ -496,6 +498,12 @@ function Reviewer() {
 		setSaved(false);
 		setError("");
 		if (!next.provider || next.model) call("reviewer", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
+	};
+	const think = (next) => {
+		setEffort(next);
+		setSaved(false);
+		setError("");
+		call("thinking", "PUT", { effort: next }).then(() => setSaved(true), (e) => setError(e.message));
 	};
 	const gone = picked.provider && providers.length > 0 && !providers.some((p) => p.id === picked.provider);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
@@ -535,6 +543,19 @@ function Reviewer() {
 					model
 				}),
 				placeholder: "Pick a model"
+			}),
+			_fxbot_app.ui.ThinkingField && effort !== null && !gone && (!picked.provider || picked.model) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_fxbot_app.ui.ThinkingField, {
+				provider: picked.provider,
+				model: picked.model,
+				value: effort,
+				onChange: think,
+				levels: [
+					"none",
+					"low",
+					"medium",
+					"high"
+				],
+				about: "How hard the reviewer thinks before it decides. Each risky call in auto waits for it, so a low level keeps turns quick. Higher is slower, and costs more."
 			}),
 			saved && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 				className: "text-muted-foreground",

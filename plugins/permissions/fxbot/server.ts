@@ -148,11 +148,12 @@ export default async function setup(fx: PluginApi) {
     const action = JSON.stringify({ tool: event.tool, input });
     if (action.length > reviewable) return { allow: false, reason: "This is too long for the reviewer to check." };
     try {
-      const [owner, bot, [picked]] = await Promise.all([fx.chats.ownerSaid(event.bot, 10), fx.bots.get(event.bot), fx.sql<{ provider: string; model: string }[]>`select provider, model from reviewer`]);
+      const [owner, bot, [picked], [thinking]] = await Promise.all([fx.chats.ownerSaid(event.bot, 10), fx.bots.get(event.bot), fx.sql<{ provider: string; model: string }[]>`select provider, model from reviewer`, fx.sql<{ effort: string }[]>`select effort from thinking`]);
       const trusted = turn.from && listed(fx.settings.trusted ?? "routines").includes(turn.from) ? [`The owner saved this task, which started this turn:\n${JSON.stringify(turn.text ?? "")}`] : [];
       const relayed = turn.asked ? [`This turn works on what the owner asked another of their bots, which passed it on. The owner's own words, which fxbot quotes from that bot's chat:\n${JSON.stringify(turn.asked)}`] : [];
       const text = [`The bot is called ${bot.name}.`, `The owner's latest messages, oldest first:\n${JSON.stringify(owner)}`, ...trusted, ...relayed, `The action:\n${action}`].join("\n\n");
-      const answer = await fx.models.ask(event.bot, { instructions, text, ...(picked ?? {}), timeoutMs: limit("seconds") * 1000 });
+      // At the tab's thinking level, if one is set. An fxbot before 0.16.0 leaves it out.
+      const answer = await fx.models.ask(event.bot, { instructions, text, ...(picked ?? {}), ...(thinking?.effort ? { effort: thinking.effort } : {}), timeoutMs: limit("seconds") * 1000 });
       const { decision, reason } = JSON.parse(answer.trim()) as { decision?: unknown; reason?: unknown };
       if (decision === "allow") return { allow: true, reason: "" };
       return { allow: false, reason: decision === "flag" && typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 300) : failed };
@@ -334,6 +335,14 @@ export default async function setup(fx: PluginApi) {
     return json({ ok: true });
   });
 
+  fx.route("GET", "/thinking", async () => json({ effort: (await fx.sql<{ effort: string }[]>`select effort from thinking`)[0]?.effort ?? "" }));
+  fx.route("PUT", "/thinking", async (request) => {
+    const { effort } = (await request.json().catch(() => ({}))) as { effort?: unknown };
+    if (typeof effort !== "string" || !/^[A-Za-z0-9._-]{0,64}$/.test(effort.trim())) return json({ error: "A level is a name, such as low, or empty for the model's own." }, 400);
+    await fx.sql`delete from thinking`;
+    if (effort.trim()) await fx.sql`insert into thinking (effort) values (${effort.trim()})`;
+    return json({ effort: effort.trim() });
+  });
   fx.route("GET", "/reviewer", async () => {
     const [row] = await fx.sql<{ provider: string; model: string }[]>`select provider, model from reviewer`;
     return json(row ?? { provider: "", model: "" });

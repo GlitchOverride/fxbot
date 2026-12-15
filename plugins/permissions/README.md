@@ -24,7 +24,7 @@ The call waits in place, through `tool.before`'s `wait`, so what the owner appro
 
 ## The reviewer
 
-One tool-free request, on the bot's own model, or the provider and model picked in **Settings** › **Permissions**. It gets the owner's last 10 messages, the bot's name, the action as JSON, for a turn from a plugin in `trusted`, that turn's text, and the owner's words a plugin's message carried on, as `asked`, such as what they asked the bot whose message the turn works on. Its rules allow everyday work, such as reading, editing files, builds, tests, installs, starting services, and messaging the owner's other bots, whether or not the owner asked for that step. They flag what's risky unless the owner plainly asked for it: deleting or overwriting what can't be put back, changing something outside the bot's own computer, secrets, weaker security, and spending money. It gets no tool results, no other bot's words, and no chat, so what attacked the bot can't reach it, except through the action itself.
+One tool-free request, on the bot's own model, or the provider and model picked in **Settings** › **Permissions**, at its **Thinking** level, if one is picked there: lowered to one the model offers, and on a server that speaks Chat Completions, such as Cerebras, its request's `reasoning_effort`. At first it's the model's own default. The level needs fxbot 0.16.0, and an older one leaves it out. It gets the owner's last 10 messages, the bot's name, the action as JSON, for a turn from a plugin in `trusted`, that turn's text, and the owner's words a plugin's message carried on, as `asked`, such as what they asked the bot whose message the turn works on. Its rules allow everyday work, such as reading, editing files, builds, tests, installs, starting services, and messaging the owner's other bots, whether or not the owner asked for that step. They flag what's risky unless the owner plainly asked for it: deleting or overwriting what can't be put back, changing something outside the bot's own computer, secrets, weaker security, and spending money. It gets no tool results, no other bot's words, and no chat, so what attacked the bot can't reach it, except through the action itself.
 
 Only a clean `allow` runs a call. A flag, an error, a timeout, an answer that isn't JSON, or an action over 16 KiB shows a card. An identical call in a turn pays once.
 
@@ -88,6 +88,7 @@ In the plugin's own schema, `plugin_permissions`, from its migrations in `fxbot/
 - `modes`: each bot's mode, when it has its own
 - `rules`: what **Always allow** saved, each rule once, by its action's md5, since a long action doesn't fit an index
 - `reviewer`: the provider and model that review, when one is picked
+- `thinking`: the reviewer's level, when one is picked
 - `asks`: each card, kept 30 days, with its `kind`, a call's or a result's, and the quote a result's card shows
 
 Removing the plugin drops the schema.
@@ -110,6 +111,7 @@ Removing the plugin drops the schema.
 | `fxbot/migrations/0001_permissions.sql` | Its four tables |
 | `fxbot/migrations/0002_long_rules.sql` | Rules unique by the action's md5, so a long one saves (0.2.1) |
 | `fxbot/migrations/0003_result_cards.sql` | A card's kind, a call's or a result's, and the words it quotes (0.2.2) |
+| `fxbot/migrations/0004_thinking.sql` | The reviewer's **Thinking** level (0.2.2) |
 | `fxbot/page.jsx` | The cards, a call's and a result's, the mode, the sidebar group, a bot's section, and the reviewer |
 | `fxbot/page.js` | `page.jsx`, built |
 | `package.json` | `"type": "module"`, for the server code |

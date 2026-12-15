@@ -342,8 +342,10 @@ function Reviewer() {
   const [providers, setProviders] = useState([]);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [effort, setEffort] = useState(null);
   useEffect(() => {
     void call("reviewer").then(setPicked, (e) => setError(e.message));
+    void call("thinking").then((t) => setEffort(t.effort), () => {});
     // Chat models only: not a voice or web service a plugin brought, which fxbot 0.12.0 marks chat: false.
     void client.providers.list().then((list) => setProviders(list.filter((p) => p.chat !== false)), () => {});
   }, []);
@@ -354,6 +356,12 @@ function Reviewer() {
     setSaved(false);
     setError("");
     if (!next.provider || next.model) void call("reviewer", "PUT", next).then(() => setSaved(true), (e) => setError(e.message));
+  };
+  const think = (next) => {
+    setEffort(next);
+    setSaved(false);
+    setError("");
+    void call("thinking", "PUT", { effort: next }).then(() => setSaved(true), (e) => setError(e.message));
   };
   const gone = picked.provider && providers.length > 0 && !providers.some((p) => p.id === picked.provider);
   return (
@@ -369,6 +377,10 @@ function Reviewer() {
         ))}
       </ui.NativeSelect>
       {picked.provider && !gone && <ui.ModelField id="reviewer" provider={picked.provider} value={picked.model} onChange={(model) => save({ ...picked, model })} placeholder="Pick a model" />}
+      {/* fxbot 0.16.0 and newer: how hard the reviewer thinks. The levels to offer when the model's list names none. */}
+      {ui.ThinkingField && effort !== null && !gone && (!picked.provider || picked.model) && (
+        <ui.ThinkingField provider={picked.provider} model={picked.model} value={effort} onChange={think} levels={["none", "low", "medium", "high"]} about="How hard the reviewer thinks before it decides. Each risky call in auto waits for it, so a low level keeps turns quick. Higher is slower, and costs more." />
+      )}
       {saved && <p className="text-muted-foreground">Saved. The next review uses this.</p>}
       {picked.provider && !gone && !picked.model && <p className="text-muted-foreground">Pick a model to save this.</p>}
       {gone && <p className="text-destructive">That provider is gone, so reviews fail and every risky call asks you. Pick another.</p>}
