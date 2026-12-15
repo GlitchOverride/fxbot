@@ -304,7 +304,7 @@ export function createHistory(sql: Sql, embeddings?: Embeddings, zone: () => str
 
 // One tool-free request to a throwaway engine, asking `ask`. With `checkpoint`, the engine starts from the old
 // session's own history; without it, `input` carries the transcript. Gives up after 2 minutes, or `timeoutMs`.
-export async function summarize(options: Record<string, unknown>, model: string, instructions: string[], ask: string, checkpoint?: Uint8Array, transcript?: string, timeoutMs = 120_000, signal?: AbortSignal) {
+export async function summarize(options: Record<string, unknown>, model: string | { id: string; effort: string }, instructions: string[], ask: string, checkpoint?: Uint8Array, transcript?: string, timeoutMs = 120_000, signal?: AbortSignal) {
   // The provider options come from the same code that makes the provider's agent.
   const engine = await createFxEngine({ ...options, model, instructions, ...(checkpoint ? { checkpoint } : {}) } as unknown as Parameters<typeof createFxEngine>[0]);
   try {

@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { effortFor, effortKinds, maxPinned, unreachable, type Color, type Fields, type PastSession, type Profile, type Provider, type Shape, type Turn, type Upload } from "@fxbot/sdk/client";
+import { effortKinds, maxPinned, unreachable, type Color, type Fields, type PastSession, type Profile, type Provider, type Shape, type Turn, type Upload } from "@fxbot/sdk/client";
 import { client } from "./client.ts";
 import { useReorder } from "./reorder.ts";
 import { maxFiles, maxTogether, readFile, sizeOf } from "./attachments.ts";
@@ -57,7 +57,7 @@ import { Reply } from "./steps.tsx";
 import { follow, go } from "./nav.ts";
 import { Header } from "./header.tsx";
 import { BotsProvider, FormatBar, FormatButton, loadPlugins, MessageBox, Place, SaidMarkdown, useFold, usePluginNav, usePluginRoute } from "./plugins.tsx";
-import { ModelField } from "./providers.tsx";
+import { ModelField, ThinkingField } from "./providers.tsx";
 import { draftOf, keepDraft } from "./drafts.ts";
 import { reload, useNewVersion } from "./pwa.ts";
 import { SettingsScreen } from "./settings.tsx";
@@ -482,46 +482,6 @@ function BotSidebar({ profiles, offline, active, onNew, onChange }: { profiles: 
 
 const label = "grid gap-1.5 text-sm font-medium";
 
-// Thinking levels in plain words. A model's own word for one shows as it is.
-const effortNames: Record<string, string> = { none: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
-const effortName = (level: string) => effortNames[level] ?? level;
-
-// How hard a bot's model thinks: the model's own default, or one of the levels the model offers, from its provider's
-// list. A model that offers none shows nothing here, unless the bot has a level from before, which can be cleared. A
-// level the model lacks says what runs instead, as the server lowers it.
-function ThinkingField({ provider, model, kind, value, onChange }: { provider: string; model: string; kind: string; value: string; onChange: (level: string) => void }) {
-  const [efforts, setEfforts] = useState<string[] | undefined>();
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    let gone = false;
-    setLoaded(false);
-    const found = !provider || !model ? Promise.resolve(undefined) : client.providers.models(provider).then((list) => list.find((m) => m.id === model)?.efforts, () => undefined);
-    found.then((list) => !gone && (setEfforts(list), setLoaded(true)));
-    return () => {
-      gone = true;
-    };
-  }, [provider, model]);
-  if (!loaded || (!efforts?.length && !value)) return null;
-  const runs = effortFor(value, efforts);
-  return (
-    <label className={label}>
-      Thinking
-      <NativeSelect className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
-        <NativeSelectOption value="">Model's default</NativeSelectOption>
-        {(efforts ?? []).map((level) => (
-          <NativeSelectOption key={level} value={level}>
-            {effortName(level)}
-          </NativeSelectOption>
-        ))}
-        {value && !efforts?.includes(value) && <NativeSelectOption value={value}>{`${effortName(value)}: ${runs ? `runs as ${effortName(runs)}` : "not offered"} on this model`}</NativeSelectOption>}
-      </NativeSelect>
-      <span className="font-normal text-muted-foreground">
-        {effortKinds.includes(kind) ? "How hard it thinks before it answers. Higher is slower, and costs more." : "How hard it thinks before it answers. For this provider, it takes effect with a coming update."}
-      </span>
-    </label>
-  );
-}
-
 const Problem = ({ children }: { children: ReactNode }) => (
   <p role="alert" className="mx-auto w-full max-w-3xl rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
     {children}
@@ -649,9 +609,9 @@ function ProfileForm({ id, onSaved }: { id: string; onSaved: () => void }) {
           <ThinkingField
             provider={fields.provider}
             model={fields.model || providerModel || ""}
-            kind={providers.find((p) => p.id === fields.provider)?.kind ?? ""}
             value={fields.effort}
             onChange={(effort) => setFields({ ...fields, effort })}
+            about={effortKinds.includes(providers.find((p) => p.id === fields.provider)?.kind ?? "") ? "How hard it thinks before it answers. Higher is slower, and costs more." : "How hard it thinks before it answers. For this provider, it takes effect with a coming update."}
           />
           <label className={label}>
             Instructions

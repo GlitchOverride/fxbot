@@ -19,7 +19,7 @@ import { createReleases } from "./releases.ts";
 import { openSessions } from "./sessions.ts";
 import { readKey } from "./secrets.ts";
 import { createSkills } from "./skills.ts";
-import { createStore, isId, type StoredProfile } from "./store.ts";
+import { createStore, isId, type ProviderRecord, type StoredProfile } from "./store.ts";
 import { colors, effortFor, effortKinds, faces, heads, maxPinned, moods, outfits, shapes, tints, type BotSkill, type Plugin, type PluginRef, type RepoRef, type PluginSecrets, type Fields, type LibraryQuery, type Message, type NewProvider, type Profile, type ProfileUpdate, type ProviderUpdate, type Settings, type StreamLine, embeddingKinds, type SkillRef, type Upload } from "./types.ts";
 
 export type * from "./types.ts";
@@ -254,12 +254,14 @@ export async function createFxbot(options: FxbotOptions) {
       },
       // One tool-free request, on the bot's provider and model, or the ones named.
       models: {
-        async ask(bot, { instructions, text, provider, model, timeoutMs = 60_000 }, plugin) {
+        async ask(bot, { instructions, text, provider, model, effort, timeoutMs = 60_000 }, plugin) {
           started();
+          if (effort !== undefined && (typeof effort !== "string" || !/^[A-Za-z0-9._-]{0,64}$/.test(effort.trim()))) fail(400, "effort must be a level's name, such as low, or empty for the model's own");
           const profile = await get(bot);
           const record = await providers.get(provider ?? profile.provider);
           const options = { ...(await providers.options(record)), hooks: events.hooks({ source: `plugin.${plugin}`, bot }) };
-          return summarize(options, model ?? (provider ? record.model : await modelFor(profile)), [instructions], text, undefined, undefined, timeoutMs);
+          const id = model ?? (provider ? record.model : await modelFor(profile));
+          return summarize(options, await askedAt(record, options, id, effort?.trim() ?? ""), [instructions], text, undefined, undefined, timeoutMs);
         },
       },
       machine: options.machine ?? null,
@@ -517,6 +519,25 @@ export async function createFxbot(options: FxbotOptions) {
       console.log(`${profile.name}'s thinking level ${level} runs as ${runs ?? "the model's own default"} on ${model}, which offers ${efforts?.length ? efforts.join(", ") : "no levels"}.`);
     }
     return runs;
+  }
+  // The model a plugin's one request runs, at the thinking level it asked for, lowered to one the model offers, as a
+  // bot's is. A provider libfx sends levels for gets libfx's own. Any other is a server that speaks Chat Completions,
+  // which gets it as the request's `reasoning_effort`: as asked when the model's list doesn't name its levels, as for
+  // a model models.dev doesn't know. No level is the model's own default, and sends nothing.
+  async function askedAt(record: ProviderRecord, options: Record<string, unknown>, model: string, level: string) {
+    if (!level || !model) return model;
+    const efforts = (await providers.models(record.id).catch(() => [])).find((m) => m.id === model)?.efforts;
+    if (effortKinds.includes(record.kind)) {
+      const runs = effortFor(level, efforts);
+      return runs ? { id: model, effort: runs } : model;
+    }
+    const custom = options.provider;
+    if (!custom || typeof custom !== "object") return model;
+    const runs = efforts?.length ? effortFor(level, efforts) : level;
+    if (!runs) return model;
+    const models = (custom as { models?: Record<string, object> }).models ?? {};
+    options.provider = { ...custom, models: { ...models, [model]: { ...models[model], reasoningEfforts: { [runs]: { reasoning_effort: runs } } } } };
+    return { id: model, effort: runs };
   }
 
   async function open(profile: StoredProfile, sessionId: string, messageId?: string, level?: string, earlier?: { own: boolean; handoff: string | null }) {

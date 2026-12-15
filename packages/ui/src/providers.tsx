@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { CatalogEntry, Model, Provider, Team } from "@fxbot/sdk/client";
+import { effortFor, type CatalogEntry, type Model, type Provider, type Team } from "@fxbot/sdk/client";
 import { AddProvider, ProviderCard, useCatalog } from "./add-provider.tsx";
 import { client } from "./client.ts";
 
@@ -45,6 +45,47 @@ export function useModels(provider: string, version = "") {
     load();
   }, [provider, version]);
   return { models, error, load };
+}
+
+// Thinking levels in plain words. A model's own word for one shows as it is.
+const effortNames: Record<string, string> = { none: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+const effortName = (level: string) => effortNames[level] ?? level;
+
+// How hard a model thinks: its own default, or one of the levels it offers, from its provider's list. A model that
+// offers none shows nothing, unless `levels` are given for then, as a plugin that sends the level itself gives them,
+// or a level was picked before, which can be cleared. A level the model lacks says what runs instead, as the server
+// lowers it. A plugin's page has it as `ui.ThinkingField`.
+export function ThinkingField({ label: name = "Thinking", provider, model, value, onChange, levels, about }: { label?: string; provider: string; model: string; value: string; onChange: (level: string) => void; levels?: string[]; about?: ReactNode }) {
+  const [efforts, setEfforts] = useState<string[] | undefined>();
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    setLoaded(false);
+    const found = !provider || !model ? Promise.resolve(undefined) : client.providers.models(provider).then((list) => list.find((m) => m.id === model)?.efforts, () => undefined);
+    found.then((list) => !gone && (setEfforts(list), setLoaded(true)));
+    return () => {
+      gone = true;
+    };
+  }, [provider, model]);
+  const listed = efforts?.length ? efforts : (levels ?? []);
+  if (!loaded || (!listed.length && !value)) return null;
+  // With no list, the server lowers a bot's level to nothing; a plugin that gives `levels` sends it as picked.
+  const runs = efforts?.length || !levels ? effortFor(value, efforts) : value;
+  return (
+    <label className={label}>
+      {name}
+      <NativeSelect className="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
+        <NativeSelectOption value="">Model's default</NativeSelectOption>
+        {listed.map((level) => (
+          <NativeSelectOption key={level} value={level}>
+            {effortName(level)}
+          </NativeSelectOption>
+        ))}
+        {value && !listed.includes(value) && <NativeSelectOption value={value}>{`${effortName(value)}: ${runs ? `runs as ${effortName(runs)}` : "not offered"} on this model`}</NativeSelectOption>}
+      </NativeSelect>
+      {about && <span className={hint}>{about}</span>}
+    </label>
+  );
 }
 
 // A model picked from the provider's list. It opens on every model, the current one marked, and narrows as you type;

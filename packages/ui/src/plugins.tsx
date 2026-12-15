@@ -21,7 +21,7 @@ import * as switches from "@/components/ui/switch";
 import * as textarea from "@/components/ui/textarea";
 import { applyLine, type LibraryItem, type Part, type Profile } from "@fxbot/sdk/client";
 import { Blob } from "./blob.tsx";
-import { ModelField } from "./providers.tsx";
+import { ModelField, ThinkingField } from "./providers.tsx";
 import { client } from "./client.ts";
 import { Header } from "./header.tsx";
 import { followBeside, go, openBeside } from "./nav.ts";
@@ -125,6 +125,7 @@ const ui = (pm: Kit | null) => ({
   PluginIcon,
   Reply,
   ModelField,
+  ThinkingField,
   useReorder,
   ...(pm ? { FormatBar: pm.FormatBar, FormatButton: pm.FormatButton } : {}),
 });
