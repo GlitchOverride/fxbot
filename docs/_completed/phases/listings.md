@@ -321,3 +321,5 @@ Checked:
 - **Screenshots:** `npm run shots -- plugins` rewrote the four Plugins shots, which show the Official section and its badges.
 
 #29, a remote MCP server, still targets `release/0.16.0`. To be listed, it moves to `main`, under `listed` with `by`, once its server is in the MCP Registry under its name.
+
+**Fixed before 0.16.0, from the release's review (2026-12-15):** a Listed MCP server's card on **Browse** named its maker as its namespace, such as `io.github.alice`, where its page said `alice`. The card uses the page's `makerOf` now.
