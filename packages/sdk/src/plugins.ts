@@ -751,7 +751,7 @@ export async function createPlugins(options: {
       const missing = requiredOf(record).filter((name) => !named(name));
       if (missing.length) throw new Error(`It needs ${missing.join(" and ")}. Add ${missing.length > 1 ? "them" : "it"} first.`);
       // Its own Postgres: two connections at most, in its schema.
-      loaded.sql = api.sql = postgres(databaseUrl, { max: 2, onnotice: () => {}, connection: { search_path: schemaOf(record.name) } });
+      loaded.sql = api.sql = postgres(databaseUrl, { infer: true, max: 2, onnotice: () => {}, connection: { search_path: schemaOf(record.name) } });
       await migrate(plugin, loaded.sql, folderOf(record));
       settle(plugin);
       plugin.skills = await skillsIn(plugin, folderOf(record));

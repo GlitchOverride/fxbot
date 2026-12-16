@@ -73,7 +73,7 @@ export function createSecrets(sql: Sql, key: Buffer, table: keyof typeof tables 
 
 // Seals every secret again under a new key, in one transaction. Run it with the server stopped.
 export async function rotateSecrets({ databaseUrl, from, to }: { databaseUrl: string; from: Buffer; to: Buffer }) {
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const sql = postgres(databaseUrl, { infer: true, max: 1, onnotice: () => {} });
   try {
     return await sql.begin(async (tx) => {
       let count = 0;

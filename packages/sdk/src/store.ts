@@ -40,7 +40,11 @@ export type StoredProfile = Omit<Profile, "busy" | "waiting">;
 // Each change is one statement or one transaction, so concurrent requests cannot interleave a read-modify-write.
 export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateOptions) {
   // Column names convert between snake_case and camelCase. Values do not, so stored JSON comes back as it went in.
-  const sql = postgres(databaseUrl, { onnotice: () => {}, transform: { column: { from: postgres.toCamel, to: postgres.fromCamel } } });
+  const sql = postgres(databaseUrl, {
+    infer: true,
+    onnotice: () => {},
+    transform: { column: { from: postgres.toCamel, to: postgres.fromCamel } },
+  });
   const backedUp = await migrate(sql, { databaseUrl, dataDir, backupsDir }).catch(async (error) => {
     await sql.end();
     throw error;
@@ -134,14 +138,14 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
       get: async (id: string) => one(await sql<ProviderRecord[]>`select id, kind, name, base_url, model, context_window, team_id, fields, model_ids from providers where id = ${id}`),
       save: async (record: ProviderRecord, tx: Sql = sql) => {
         await tx`insert into providers (id, kind, name, base_url, model, context_window, team_id, fields, model_ids)
-          values (${record.id}, ${record.kind}, ${record.name}, ${record.baseUrl}, ${record.model}, ${record.contextWindow}, ${record.teamId}, ${tx.json(record.fields ?? {})}, ${record.modelIds?.length ? tx.array(record.modelIds) : null})
+          values (${record.id}, ${record.kind}, ${record.name}, ${record.baseUrl}, ${record.model}, ${record.contextWindow}, ${record.teamId}, ${tx.json(record.fields ?? {})}, ${record.modelIds?.length ? record.modelIds : null})
           on conflict (id) do update set kind = excluded.kind, name = excluded.name, base_url = excluded.base_url, model = excluded.model,
           context_window = excluded.context_window, team_id = excluded.team_id, fields = excluded.fields, model_ids = excluded.model_ids`;
         return record;
       },
       update: async (record: ProviderRecord, tx: Sql = sql) =>
         (await tx`update providers set kind = ${record.kind}, name = ${record.name}, base_url = ${record.baseUrl}, model = ${record.model}, context_window = ${record.contextWindow}, team_id = ${record.teamId},
-          fields = ${tx.json(record.fields ?? {})}, model_ids = ${record.modelIds?.length ? tx.array(record.modelIds) : null} where id = ${record.id} returning id`).length > 0,
+          fields = ${tx.json(record.fields ?? {})}, model_ids = ${record.modelIds?.length ? record.modelIds : null} where id = ${record.id} returning id`).length > 0,
       remove: async (id: string) => void (await sql`delete from providers where id = ${id}`),
     },
     plugins: {

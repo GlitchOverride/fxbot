@@ -2,6 +2,10 @@
 
 Each release of fxbot, newest first. A release that adds migrations, bumps libfx, or needs a step by hand opens with **Before upgrading**. Lines for the next release collect under Unreleased. GitHub Releases and Settings show a short version of each section.
 
+## Unreleased
+
+- **The database driver handles a transaction connection closing.** It no longer tries to send rollback on a closed socket, while fxbot keeps the parameter inference behavior it had with postgres.js 3.
+
 ## 0.16.0 (2026-12-15)
 
 **Before upgrading.** No changes to fxbot's own database. Permissions 0.2.2 brings three migrations of its own: `0002_long_rules` keeps each **Always allow** rule once by its action's md5, so every rule you have stays; `0003_result_cards` adds a card's kind and the words it quotes, and every card you have is a call's; and `0004_thinking` keeps its reviewer's **Thinking** level, the model's own default until you pick one. Guard, new here, makes tables of its own when you add it. Then update from **Plugins**: Gateways to 0.1.2, Pages to 0.5.1, and Permissions to 0.2.2.
