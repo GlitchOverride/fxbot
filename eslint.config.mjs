@@ -27,7 +27,7 @@ export default tseslint.config(
   },
   {
     ...js.configs.recommended,
-    files: [...javascriptFiles, "*.config.{js,mjs,cjs}"],
+    files: [...javascriptFiles, "*.{js,mjs,cjs,jsx}"],
     languageOptions: {
       ...js.configs.recommended.languageOptions,
       parserOptions: { ecmaFeatures: { jsx: true } },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import postgres from "postgres";
@@ -15,14 +15,19 @@ const databaseUrl = disposableDatabaseUrl();
 const scope = `fxbot_test_${randomUUID().replaceAll("-", "")}`;
 const pluginName = `test-${randomUUID().slice(0, 8)}`;
 const pluginSchema = schemaOf(pluginName);
-const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-const postgresMajor = typeof sql.array === "function" ? 3 : 4;
+// postgres.js 4 retains sql.array as a throwing stub, so use the installed package version.
+const postgresPackage: unknown = JSON.parse(await readFile(new URL("../package.json", import.meta.resolve("postgres")), "utf8"));
+if (typeof postgresPackage !== "object" || postgresPackage === null || !("version" in postgresPackage) || typeof postgresPackage.version !== "string")
+  throw new Error("Could not read the installed postgres.js version.");
+const postgresMajor = Number.parseInt(postgresPackage.version, 10);
+if (!Number.isSafeInteger(postgresMajor)) throw new Error("The installed postgres.js version is invalid.");
 
 test("SDK database integrations", async (t) => {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "fxbot-sdk-db-test-"));
   let store: Awaited<ReturnType<typeof createStore>> | undefined;
   let fxbot: Awaited<ReturnType<typeof createFxbot>> | undefined;
   let scopedUrl: string | undefined;
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
 
   try {
     await sql`create extension if not exists vector with schema public`;
@@ -64,6 +69,10 @@ test("SDK database integrations", async (t) => {
       const updated = await store!.providers.get(record.id);
       assert.equal(updated?.name, "Updated provider");
       assert.equal(updated?.modelIds, null);
+
+      const replacedModelIds = ["test/model-updated"];
+      assert.equal(await store!.providers.update({ ...record, name: "Updated provider", modelIds: replacedModelIds }), true);
+      assert.deepEqual((await store!.providers.get(record.id))?.modelIds, replacedModelIds);
 
       const empty = { ...record, id: newId(), name: "Empty model list", modelIds: [] };
       await store!.providers.save(empty);
@@ -164,6 +173,8 @@ test("SDK database integrations", async (t) => {
       assert.doesNotMatch(failure.message, /Cannot (?:read|set) properties of (?:null|undefined)/i);
       const details = `${failure.message} ${failure.cause instanceof Error ? failure.cause.message : String(failure.cause ?? "")}`;
       assert.match(details, /57P01|CONNECTION_CLOSED|terminat|connection closed|connection terminated|ECONNRESET|EPIPE/i);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
     });
   } finally {
     if (fxbot) await fxbot.close();
