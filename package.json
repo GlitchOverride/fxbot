@@ -19,13 +19,26 @@
     "prod": "npm run build && npm run server",
     "build": "npm run build -w @fxbot/ui",
     "build-site": "npm run build -w @fxbot/website",
+    "lint": "eslint",
+    "lint:changed": "node scripts/changed-files.mjs lint",
+    "format": "prettier --write",
+    "format:check": "prettier --check",
+    "format:changed": "node scripts/changed-files.mjs format",
+    "format:check:changed": "node scripts/changed-files.mjs format:check",
+    "test": "node scripts/run-tests.mjs unit",
+    "test:db": "node scripts/run-tests.mjs db",
     "typecheck": "npm run typecheck --workspaces && tsc -p plugins/tsconfig.json && tsc -p deploy/app/tsconfig.json && node scripts/check-plugins.mjs",
     "rotate-key": "node --env-file-if-exists=.env packages/server/src/rotate-key.ts",
     "shots": "node scripts/screenshots/shoot.mjs",
     "card": "node scripts/screenshots/card.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "^22.20.5",
-    "typescript": "^7.0.2"
+    "@typescript/native": "npm:typescript@7.0.2",
+    "eslint": "10.14.0",
+    "prettier": "3.10.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.72.1"
   }
 }
