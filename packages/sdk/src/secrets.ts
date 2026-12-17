@@ -31,7 +31,11 @@ export async function withoutSecrets(response: Response, secrets: (string | unde
   if (response.ok) return response;
   let body = await response.text();
   for (const secret of secrets) if (secret) body = body.split(secret).join("*".repeat(8));
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: { "content-type": response.headers.get("content-type") ?? "text/plain" } });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { "content-type": response.headers.get("content-type") ?? "text/plain" },
+  });
 }
 
 // Each sealed table and the column its rows are keyed by: a provider's keys and tokens, and a plugin's.
