@@ -31,7 +31,11 @@ export async function withoutSecrets(response: Response, secrets: (string | unde
   if (response.ok) return response;
   let body = await response.text();
   for (const secret of secrets) if (secret) body = body.split(secret).join("*".repeat(8));
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: { "content-type": response.headers.get("content-type") ?? "text/plain" } });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { "content-type": response.headers.get("content-type") ?? "text/plain" },
+  });
 }
 
 // Each sealed table and the column its rows are keyed by: a provider's keys and tokens, and a plugin's.
@@ -73,7 +77,7 @@ export function createSecrets(sql: Sql, key: Buffer, table: keyof typeof tables 
 
 // Seals every secret again under a new key, in one transaction. Run it with the server stopped.
 export async function rotateSecrets({ databaseUrl, from, to }: { databaseUrl: string; from: Buffer; to: Buffer }) {
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const sql = postgres(databaseUrl, { infer: true, max: 1, onnotice: () => {} });
   try {
     return await sql.begin(async (tx) => {
       let count = 0;

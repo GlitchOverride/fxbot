@@ -4,7 +4,18 @@ import { migrate, type MigrateOptions } from "./migrate.ts";
 import { maxPinned, type Fields, type Profile, type Sent, type Settings } from "./types.ts";
 
 // The settings the settings row keeps itself. Memory search's are embeddings.ts's.
-type Kept = "defaultProvider" | "defaultProfile" | "unvetted" | "timeZone" | "turnsAtOnce" | "onboarded" | "onboardingStep" | "idleCompactMinutes" | "idleCompactTokens" | "compactProvider" | "compactModel";
+type Kept =
+  | "defaultProvider"
+  | "defaultProfile"
+  | "unvetted"
+  | "timeZone"
+  | "turnsAtOnce"
+  | "onboarded"
+  | "onboardingStep"
+  | "idleCompactMinutes"
+  | "idleCompactTokens"
+  | "compactProvider"
+  | "compactModel";
 
 export const isId = (id: string) => /^[0-9a-f]{12}$/.test(id);
 export const newId = () => randomBytes(6).toString("hex");
@@ -40,7 +51,11 @@ export type StoredProfile = Omit<Profile, "busy" | "waiting">;
 // Each change is one statement or one transaction, so concurrent requests cannot interleave a read-modify-write.
 export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateOptions) {
   // Column names convert between snake_case and camelCase. Values do not, so stored JSON comes back as it went in.
-  const sql = postgres(databaseUrl, { onnotice: () => {}, transform: { column: { from: postgres.toCamel, to: postgres.fromCamel } } });
+  const sql = postgres(databaseUrl, {
+    infer: true,
+    onnotice: () => {},
+    transform: { column: { from: postgres.toCamel, to: postgres.fromCamel } },
+  });
   const backedUp = await migrate(sql, { databaseUrl, dataDir, backupsDir }).catch(async (error) => {
     await sql.end();
     throw error;
@@ -57,14 +72,24 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
     profiles: {
       // Pinned bots first, then the rest, each in the owner's order, and those without one in the order they were pinned,
       // or by name.
-      list: async (): Promise<StoredProfile[]> => sql<StoredProfile[]>`select ${columns} from profiles order by pinned_at is null, position nulls last, pinned_at, lower(name), id`,
+      list: async (): Promise<StoredProfile[]> =>
+        sql<StoredProfile[]>`select ${columns} from profiles order by pinned_at is null, position nulls last, pinned_at, lower(name), id`,
       get: async (id: string) => profile(await sql<StoredProfile[]>`select ${columns} from profiles where id = ${id}`),
       create: async (fields: Fields) =>
-        profile(await sql<StoredProfile[]>`insert into profiles (id, name, instructions, provider, model, effort, shape, color, mood, head, face, outfit, tint, pinned_at)
+        profile(
+          await sql<
+            StoredProfile[]
+          >`insert into profiles (id, name, instructions, provider, model, effort, shape, color, mood, head, face, outfit, tint, pinned_at)
           values (${newId()}, ${fields.name}, ${fields.instructions}, ${fields.provider || null}, ${fields.model}, ${fields.effort}, ${fields.shape}, ${fields.color}, ${fields.mood}, ${fields.head}, ${fields.face}, ${fields.outfit}, ${fields.tint},
             case when exists (select 1 from profiles) then null else now() end)
-          returning ${columns}`)!,
-      update: async (id: string, fields: Partial<Fields & { sessionId: string | null; handoff: string | null; preview: string; teamMemories: boolean; private: boolean; reads: string[] }>) => {
+          returning ${columns}`,
+        )!,
+      update: async (
+        id: string,
+        fields: Partial<
+          Fields & { sessionId: string | null; handoff: string | null; preview: string; teamMemories: boolean; private: boolean; reads: string[] }
+        >,
+      ) => {
         const values = { ...fields, ...(fields.provider === undefined ? {} : { provider: fields.provider || null }) };
         // A body with nothing fxbot reads changes nothing.
         if (!Object.keys(values).length) return profile(await sql<StoredProfile[]>`select ${columns} from profiles where id = ${id}`);
@@ -72,16 +97,22 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
       },
       // A concurrent first send keeps the id already saved.
       claimSession: async (id: string, sessionId: string) =>
-        profile(await sql<StoredProfile[]>`update profiles set session_id = coalesce(session_id, ${sessionId}) where id = ${id} returning ${columns}`),
+        profile(
+          await sql<StoredProfile[]>`update profiles set session_id = coalesce(session_id, ${sessionId}) where id = ${id} returning ${columns}`,
+        ),
       // A pinned bot keeps its place. A new pin needs a free one of the `maxPinned`, checked in the same statement. A bot
       // that's pinned or unpinned goes to the end of its group, leaving its place in the other.
       pin: async (id: string, pinned: boolean) =>
         pinned
-          ? (await sql`update profiles set position = case when pinned_at is null then null else position end, pinned_at = coalesce(pinned_at, now()) where id = ${id}
-              and (pinned_at is not null or (select count(*) from profiles where pinned_at is not null) < ${maxPinned}) returning id`).length > 0
-          : (await sql`update profiles set position = case when pinned_at is null then position else null end, pinned_at = null where id = ${id}`, true),
+          ? (
+              await sql`update profiles set position = case when pinned_at is null then null else position end, pinned_at = coalesce(pinned_at, now()) where id = ${id}
+              and (pinned_at is not null or (select count(*) from profiles where pinned_at is not null) < ${maxPinned}) returning id`
+            ).length > 0
+          : (await sql`update profiles set position = case when pinned_at is null then position else null end, pinned_at = null where id = ${id}`,
+            true),
       // The owner's order for the bots given, from 1. The others keep theirs.
-      order: async (ids: string[]) => void (await sql`update profiles set position = x.n from unnest(${ids}::text[]) with ordinality as x(id, n) where profiles.id = x.id`),
+      order: async (ids: string[]) =>
+        void (await sql`update profiles set position = x.n from unnest(${ids}::text[]) with ordinality as x(id, n) where profiles.id = x.id`),
       // The bots that read it stop reading it, unless it's `replaced` by a copy of itself with the same id, as a bot
       // moved back is.
       remove: async (id: string, replaced = false) =>
@@ -95,8 +126,24 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
     settings: {
       // A summary model whose provider was removed is gone with it: each bot's own writes the summary.
       get: async (): Promise<Pick<Settings, Kept>> => {
-        const row = one(await sql<{ defaultProvider: string | null; defaultProfile: string | null; unvetted: boolean; timeZone: string | null; turnsAtOnce: number; onboardingStep: string | null; onboardedAt: Date | null; idleCompactMinutes: number; idleCompactTokens: number; compactProvider: string | null; compactModel: string }[]>`
-          select default_provider, default_profile, unvetted, time_zone, turns_at_once, onboarding_step, onboarded_at, idle_compact_minutes, idle_compact_tokens, compact_provider, compact_model from settings`);
+        const row = one(
+          await sql<
+            {
+              defaultProvider: string | null;
+              defaultProfile: string | null;
+              unvetted: boolean;
+              timeZone: string | null;
+              turnsAtOnce: number;
+              onboardingStep: string | null;
+              onboardedAt: Date | null;
+              idleCompactMinutes: number;
+              idleCompactTokens: number;
+              compactProvider: string | null;
+              compactModel: string;
+            }[]
+          >`
+          select default_provider, default_profile, unvetted, time_zone, turns_at_once, onboarding_step, onboarded_at, idle_compact_minutes, idle_compact_tokens, compact_provider, compact_model from settings`,
+        );
         return {
           defaultProvider: row?.defaultProvider ?? "",
           defaultProfile: row?.defaultProfile ?? "",
@@ -130,26 +177,42 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
       clearDefaultProvider: async (id: string) => void (await sql`update settings set default_provider = null where default_provider = ${id}`),
     },
     providers: {
-      list: async () => sql<ProviderRecord[]>`select id, kind, name, base_url, model, context_window, team_id, fields, model_ids from providers order by created_at, id`,
-      get: async (id: string) => one(await sql<ProviderRecord[]>`select id, kind, name, base_url, model, context_window, team_id, fields, model_ids from providers where id = ${id}`),
+      list: async () =>
+        sql<
+          ProviderRecord[]
+        >`select id, kind, name, base_url, model, context_window, team_id, fields, model_ids from providers order by created_at, id`,
+      get: async (id: string) =>
+        one(
+          await sql<
+            ProviderRecord[]
+          >`select id, kind, name, base_url, model, context_window, team_id, fields, model_ids from providers where id = ${id}`,
+        ),
       save: async (record: ProviderRecord, tx: Sql = sql) => {
         await tx`insert into providers (id, kind, name, base_url, model, context_window, team_id, fields, model_ids)
-          values (${record.id}, ${record.kind}, ${record.name}, ${record.baseUrl}, ${record.model}, ${record.contextWindow}, ${record.teamId}, ${tx.json(record.fields ?? {})}, ${record.modelIds?.length ? tx.array(record.modelIds) : null})
+          values (${record.id}, ${record.kind}, ${record.name}, ${record.baseUrl}, ${record.model}, ${record.contextWindow}, ${record.teamId}, ${tx.json(record.fields ?? {})}, ${record.modelIds?.length ? record.modelIds : null})
           on conflict (id) do update set kind = excluded.kind, name = excluded.name, base_url = excluded.base_url, model = excluded.model,
           context_window = excluded.context_window, team_id = excluded.team_id, fields = excluded.fields, model_ids = excluded.model_ids`;
         return record;
       },
       update: async (record: ProviderRecord, tx: Sql = sql) =>
-        (await tx`update providers set kind = ${record.kind}, name = ${record.name}, base_url = ${record.baseUrl}, model = ${record.model}, context_window = ${record.contextWindow}, team_id = ${record.teamId},
-          fields = ${tx.json(record.fields ?? {})}, model_ids = ${record.modelIds?.length ? tx.array(record.modelIds) : null} where id = ${record.id} returning id`).length > 0,
+        (
+          await tx`update providers set kind = ${record.kind}, name = ${record.name}, base_url = ${record.baseUrl}, model = ${record.model}, context_window = ${record.contextWindow}, team_id = ${record.teamId},
+          fields = ${tx.json(record.fields ?? {})}, model_ids = ${record.modelIds?.length ? record.modelIds : null} where id = ${record.id} returning id`
+        ).length > 0,
       remove: async (id: string) => void (await sql`delete from providers where id = ${id}`),
     },
     plugins: {
-      list: async () => sql<PluginRecord[]>`select id, kind, name, source, config, approved_hash, enabled, bots, allowed, status from plugins order by created_at, id`,
+      list: async () =>
+        sql<
+          PluginRecord[]
+        >`select id, kind, name, source, config, approved_hash, enabled, bots, allowed, status from plugins order by created_at, id`,
       create: async (r: PluginRecord) =>
         void (await sql`insert into plugins (id, kind, name, source, config, approved_hash, enabled, bots, allowed, status)
           values (${r.id}, ${r.kind}, ${r.name}, ${sql.json(r.source as postgres.JSONValue)}, ${sql.json(r.config as postgres.JSONValue)}, ${r.approvedHash}, ${r.enabled}, ${r.bots}, ${r.allowed && sql.json(r.allowed)}, ${r.status})`),
-      update: async (id: string, fields: Partial<Pick<PluginRecord, "config" | "enabled" | "bots" | "allowed" | "status" | "source" | "approvedHash">>) => {
+      update: async (
+        id: string,
+        fields: Partial<Pick<PluginRecord, "config" | "enabled" | "bots" | "allowed" | "status" | "source" | "approvedHash">>,
+      ) => {
         const { config, allowed, source, ...rest } = fields;
         const values = {
           ...rest,
@@ -161,7 +224,8 @@ export async function createStore({ databaseUrl, dataDir, backupsDir }: MigrateO
       },
       remove: async (id: string) => void (await sql`delete from plugins where id = ${id}`),
       // Each bot's own switch for a plugin, on or off (botSwitches).
-      switches: async () => sql<{ profileId: string; pluginId: string; enabled: boolean }[]>`select profile_id, plugin_id, enabled from profile_plugins`,
+      switches: async () =>
+        sql<{ profileId: string; pluginId: string; enabled: boolean }[]>`select profile_id, plugin_id, enabled from profile_plugins`,
       // A bot's switch, or with null none, so the bot follows the plugin's `bots`.
       forBot: async (profileId: string, pluginId: string, enabled: boolean | null) =>
         void (enabled === null

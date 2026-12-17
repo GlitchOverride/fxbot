@@ -77,7 +77,18 @@ type Loaded = {
 };
 // `saved` holds the owner's settings, and `settings` those with the defaults, which the plugin reads.
 // `skills` are the ones it carries, read when it loads, and `given` those it gives each bot at runtime (fx.skills.set).
-type Package = { record: PackageRecord; loaded?: Loaded; error?: string; unsupported?: string; log: string[]; saved: Record<string, string>; own: Record<string, string>; settings: Record<string, string>; skills: Row[]; given: Map<string, Row[]> };
+type Package = {
+  record: PackageRecord;
+  loaded?: Loaded;
+  error?: string;
+  unsupported?: string;
+  log: string[];
+  saved: Record<string, string>;
+  own: Record<string, string>;
+  settings: Record<string, string>;
+  skills: Row[];
+  given: Map<string, Row[]>;
+};
 type Archives = { head(repo: string): Promise<string>; files(repo: string, commit: string, fileLimit?: number): Promise<RepoFiles> };
 type Server = { name: string; url?: string; headers: string[]; transport?: "sse" };
 
@@ -115,7 +126,8 @@ function match(parts: string[], path: string[]) {
 // A part's path: relative, inside the plugin's folder.
 const part = (value: unknown, field: string) => {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || !value.trim() || value.startsWith("/") || value.split(/[\\/]/).includes("..")) fail(400, `${field} must be a path inside the plugin`);
+  if (typeof value !== "string" || !value.trim() || value.startsWith("/") || value.split(/[\\/]/).includes(".."))
+    fail(400, `${field} must be a path inside the plugin`);
   return (value as string).replace(/^\.\//, "");
 };
 
@@ -137,12 +149,15 @@ export function parseManifest(text: string): Manifest {
     return fail(400, "plugin.json isn't JSON.");
   }
   const { name, version = "0.0.0", description = "" } = json;
-  if (typeof name !== "string" || !pluginName.test(name) || name.length > 40) fail(400, "plugin.json's name must be up to 40 lowercase letters, digits, and dashes.");
-  if (fxbotsOwn.includes(name as string) || /^[0-9a-f]{12}$/.test(name as string)) fail(400, `plugin.json's name can't be ${name}: fxbot uses that name itself.`);
+  if (typeof name !== "string" || !pluginName.test(name) || name.length > 40)
+    fail(400, "plugin.json's name must be up to 40 lowercase letters, digits, and dashes.");
+  if (fxbotsOwn.includes(name as string) || /^[0-9a-f]{12}$/.test(name as string))
+    fail(400, `plugin.json's name can't be ${name}: fxbot uses that name itself.`);
   if (typeof version !== "string" || typeof description !== "string") fail(400, "plugin.json's version and description must be strings.");
   const own = ((json.extensions as Record<string, unknown> | undefined)?.[namespace] ?? {}) as Record<string, unknown>;
   const { minFxbot } = own;
-  if (minFxbot !== undefined && (typeof minFxbot !== "string" || !/^\d+\.\d+\.\d+$/.test(minFxbot))) fail(400, "plugin.json's minFxbot must be a version, such as 0.7.0.");
+  if (minFxbot !== undefined && (typeof minFxbot !== "string" || !/^\d+\.\d+\.\d+$/.test(minFxbot)))
+    fail(400, "plugin.json's minFxbot must be a version, such as 0.7.0.");
   const settings = Array.isArray(own.settings) ? own.settings : [];
   for (const setting of settings) {
     if (typeof setting?.name !== "string" || !/^[A-Za-z][\w-]{0,63}$/.test(setting.name) || typeof (setting.description ?? "") !== "string")
@@ -152,23 +167,56 @@ export function parseManifest(text: string): Manifest {
       options !== undefined &&
       (!Array.isArray(options) ||
         options.length > 500 ||
-        options.some((o) => typeof o?.value !== "string" || o.value.length > 200 || typeof (o.label ?? "") !== "string" || o.label?.length > 200 || typeof (o.group ?? "") !== "string" || o.group?.length > 100))
+        options.some(
+          (o) =>
+            typeof o?.value !== "string" ||
+            o.value.length > 200 ||
+            typeof (o.label ?? "") !== "string" ||
+            o.label?.length > 200 ||
+            typeof (o.group ?? "") !== "string" ||
+            o.group?.length > 100,
+        ))
     )
-      fail(400, "A setting's options must be a list of up to 500, each with a value, and a label and a group if it likes, up to 200 characters each.");
+      fail(
+        400,
+        "A setting's options must be a list of up to 500, each with a value, and a label and a group if it likes, up to 200 characters each.",
+      );
   }
   const needs = own.needs ?? {};
   const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
   if (!isObject(needs) || Object.entries(needs).some(([other, block]) => !pluginName.test(other) || other === name || !isObject(block)))
     fail(400, "plugin.json's needs must map other plugins' names to an object each.");
   if (Buffer.byteLength(JSON.stringify(needs)) > 16 * 1024) fail(400, "plugin.json's needs must be at most 16 KiB.");
-  if (Object.values(needs as Record<string, Record<string, unknown>>).some((block) => block.optional !== undefined && typeof block.optional !== "boolean"))
+  if (
+    Object.values(needs as Record<string, Record<string, unknown>>).some(
+      (block) => block.optional !== undefined && typeof block.optional !== "boolean",
+    )
+  )
     fail(400, "A need's optional must be true or false.");
   const providers = (own.providers ?? []) as unknown[];
-  if (!Array.isArray(providers) || providers.length > 20 || providers.some((p) => !isObject(p)) || Buffer.byteLength(JSON.stringify(providers)) > 32 * 1024)
+  if (
+    !Array.isArray(providers) ||
+    providers.length > 20 ||
+    providers.some((p) => !isObject(p)) ||
+    Buffer.byteLength(JSON.stringify(providers)) > 32 * 1024
+  )
     fail(400, "plugin.json's providers must be a list of up to 20 catalog entries, at most 32 KiB.");
   const commands = (own.commands ?? []) as { name: string; description: string }[];
-  if (!Array.isArray(commands) || commands.some((c) => typeof c?.name !== "string" || !pluginName.test(c.name) || c.name.length > 40 || typeof c.description !== "string" || c.description.length > 200))
-    fail(400, "plugin.json's commands must each have a name of up to 40 lowercase letters, digits, and dashes, and a description of up to 200 characters.");
+  if (
+    !Array.isArray(commands) ||
+    commands.some(
+      (c) =>
+        typeof c?.name !== "string" ||
+        !pluginName.test(c.name) ||
+        c.name.length > 40 ||
+        typeof c.description !== "string" ||
+        c.description.length > 200,
+    )
+  )
+    fail(
+      400,
+      "plugin.json's commands must each have a name of up to 40 lowercase letters, digits, and dashes, and a description of up to 200 characters.",
+    );
   return {
     name: name as string,
     version: version as string,
@@ -186,7 +234,13 @@ export function parseManifest(text: string): Manifest {
       ...(isSecret === true ? { isSecret: true } : {}),
       // A secret is never shown, so it offers no list.
       ...(Array.isArray(options) && options.length && isSecret !== true
-        ? { options: (options as { value: string; label?: string; group?: string }[]).map(({ value, label, group }) => ({ value, label: label || value, ...(group ? { group } : {}) })) }
+        ? {
+            options: (options as { value: string; label?: string; group?: string }[]).map(({ value, label, group }) => ({
+              value,
+              label: label || value,
+              ...(group ? { group } : {}),
+            })),
+          }
         : {}),
     })),
     needs: needs as Manifest["needs"],
@@ -231,7 +285,11 @@ export type PluginHost = {
   chats: {
     newSession(plugin: string, bot: string, options?: { label?: string; effort?: string; shared?: boolean }): Promise<string>;
     share(plugin: string, session: string, on: boolean): Promise<void>;
-    send(plugin: string, bot: string, message: Parameters<PluginApi["chats"]["send"]>[1]): Promise<{ messageId: string; sessionId: string; joined?: string }>;
+    send(
+      plugin: string,
+      bot: string,
+      message: Parameters<PluginApi["chats"]["send"]>[1],
+    ): Promise<{ messageId: string; sessionId: string; joined?: string }>;
     stream(plugin: string, bot: string, session?: string, cursor?: number): Promise<ReadableStream<Uint8Array>>;
     end(plugin: string, bot: string, session?: string): Promise<number>;
     stop(bot: string): Promise<void>;
@@ -277,18 +335,21 @@ export async function createPlugins(options: {
   /** fxbot's event stream (events.ts), which reaches the plugins with an `event` hook. */
   events?: Events;
 }) {
-  const { store, databaseUrl, secretKey, dataDir, archives, dirs, taken, onChange, host, listedOwner, listedDocs, listedTier, version, breaks } = options;
+  const { store, databaseUrl, secretKey, dataDir, archives, dirs, taken, onChange, host, listedOwner, listedDocs, listedTier, version, breaks } =
+    options;
   // Settings, secret or not, are sealed together, as an MCP server's header values are.
   const secrets = createSecrets(store.sql, secretKey, "plugin_secrets");
   const plugins = new Map<string, Package>();
-  const add = (record: PackageRecord) => plugins.set(record.id, { record, log: [], saved: {}, own: {}, settings: {}, skills: [], given: new Map() }).get(record.id)!;
+  const add = (record: PackageRecord) =>
+    plugins.set(record.id, { record, log: [], saved: {}, own: {}, settings: {}, skills: [], given: new Map() }).get(record.id)!;
   const anyGiven = () => [...plugins.values()].some((plugin) => plugin.given.size > 0);
   for (const record of await store.plugins.list()) if (record.kind === "package") add(record as PackageRecord);
   const switches = await botSwitches(store);
   const get = (id: string) => plugins.get(id) ?? fail(404, "plugin not found");
   const folders = new Set(dirs.map((dir) => resolve(dir)));
   // A local plugin runs from its folder; one from GitHub from its commit's files, in FXBOT_DATA/plugins/<name>/.
-  const folderOf = (record: PackageRecord) => ("local" in record.source ? record.source.local : resolve(dataDir, "plugins", record.name, record.source.commit));
+  const folderOf = (record: PackageRecord) =>
+    "local" in record.source ? record.source.local : resolve(dataDir, "plugins", record.name, record.source.commit);
   const marks = new Map<string, PluginMark>();
   // A commit the hourly check found the plugin unchanged at, so it isn't read again.
   const same = new Map<string, string>();
@@ -305,7 +366,8 @@ export async function createPlugins(options: {
   // A plugin's hooks and tools reach a bot when it runs, is on, and is for that bot: for all bots but those switched
   // off, or for those switched on.
   // A bot that moved to another fxbot is off for every plugin.
-  const applies = (plugin: Package, bot: string) => Boolean(plugin.loaded && plugin.record.enabled && switches.reaches(plugin.record.id, plugin.record.bots, bot) && !host.away(bot));
+  const applies = (plugin: Package, bot: string) =>
+    Boolean(plugin.loaded && plugin.record.enabled && switches.reaches(plugin.record.id, plugin.record.bots, bot) && !host.away(bot));
   const hooked = (event: keyof HookEvents) => [...plugins.values()].some((p) => p.loaded?.hooks.get(event)?.length);
 
   // fxbot's event stream reaches each plugin with an `event` hook that runs and is on for the event's bot. An event a
@@ -343,14 +405,18 @@ export async function createPlugins(options: {
   // object it provides, its own.
   const dependentsOf = (name: string): Dependent[] =>
     [...plugins.values()].flatMap(({ record, loaded }) =>
-      record.config.needs?.[name] ? [{ name: record.name, version: record.config.version, needs: structuredClone(record.config.needs[name]), api: loaded?.api ?? null }] : [],
+      record.config.needs?.[name]
+        ? [{ name: record.name, version: record.config.version, needs: structuredClone(record.config.needs[name]), api: loaded?.api ?? null }]
+        : [],
     );
   // Tells each named plugin that runs who needs it now.
   async function tell(names: Iterable<string>) {
     for (const name of new Set(names)) {
       const plugin = named(name);
       for (const handler of plugin?.loaded?.hooks.get("dependents") ?? [])
-        await within(() => handler({ dependents: dependentsOf(name) }), limit, "A dependents hook").catch((error) => report(plugin!, "A dependents hook", error));
+        await within(() => handler({ dependents: dependentsOf(name) }), limit, "A dependents hook").catch((error) =>
+          report(plugin!, "A dependents hook", error),
+        );
     }
   }
 
@@ -368,7 +434,18 @@ export async function createPlugins(options: {
         await store.plugins.update(same.record.id, { config });
         continue;
       }
-      const record: PackageRecord = { id: newId(), kind: "package", name: manifest.name, source: { local: folder }, config: manifest, approvedHash: "", enabled: true, bots: "all", allowed: null, status: null };
+      const record: PackageRecord = {
+        id: newId(),
+        kind: "package",
+        name: manifest.name,
+        source: { local: folder },
+        config: manifest,
+        approvedHash: "",
+        enabled: true,
+        bots: "all",
+        allowed: null,
+        status: null,
+      };
       await store.plugins.create(record);
       fresh.push({ plugin: add(record), servers: serversIn(await readFile(resolve(folder, "mcp.json"), "utf8").catch(() => undefined)) });
     } catch (error) {
@@ -410,26 +487,52 @@ export async function createPlugins(options: {
       const resources = [];
       for (const other of files.filter((f) => f.startsWith(`${dir}/`) && f !== file))
         resources.push({ uri: `skill://${parsed.name}/${other.slice(dir.length + 1)}`, text: await readFile(join(root, other), "utf8") });
-      rows.push({ pluginId: plugin.record.id, name: parsed.name, description: parsed.description, instructions: parsed.body, resources, manual: parsed.manual });
+      rows.push({
+        pluginId: plugin.record.id,
+        name: parsed.name,
+        description: parsed.description,
+        instructions: parsed.body,
+        resources,
+        manual: parsed.manual,
+      });
     }
     return rows;
   }
 
   // A plugin's page at its repository's current commit, or at `commit`, and the files Add would write.
   async function look(ref: RepoRef, commit?: string) {
-    const text = typeof ref?.repo === "string" ? ref.repo.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/+$/, "") : "";
+    const text =
+      typeof ref?.repo === "string"
+        ? ref.repo
+            .trim()
+            .replace(/^https:\/\/github\.com\//, "")
+            .replace(/\/+$/, "")
+        : "";
     const [, repo, path = ""] = refOf.exec(text) ?? fail(400, "plugin must be <owner>/<repo>, or <owner>/<repo>/<folder>");
-    if (path && path.split("/").some((part) => !part || part === "." || part === "..")) fail(400, "The plugin's folder must be a path inside the repository.");
+    if (path && path.split("/").some((part) => !part || part === "." || part === ".."))
+      fail(400, "The plugin's folder must be a path inside the repository.");
     const at = commit ?? (await archives.head(repo).catch((error: Error) => fail(502, error.message)));
     const all = await archives.files(repo, at, maxFile).catch((error: Error) => fail(502, error.message));
     const inside = (p: string) => !path || p.startsWith(`${path}/`);
     const relative = (p: string) => (path ? p.slice(path.length + 1) : p);
-    const files = [...all.text].filter(([p]) => inside(p)).map(([p, t]) => [relative(p), t] as [string, string]).sort(([a], [b]) => (a < b ? -1 : 1));
+    const files = [...all.text]
+      .filter(([p]) => inside(p))
+      .map(([p, t]) => [relative(p), t] as [string, string])
+      .sort(([a], [b]) => (a < b ? -1 : 1));
     const skipped = [...all.skipped].filter(([p]) => inside(p)).map(([p, why]) => ({ path: relative(p), why }));
-    const { page, manifest } = pageOf(files, skipped, { repo, path, commit: at, from: ref.from === "fxbot" ? "fxbot" : "github" }, `${repo}${path ? `/${path}` : ""}`);
+    const { page, manifest } = pageOf(
+      files,
+      skipped,
+      { repo, path, commit: at, from: ref.from === "fxbot" ? "fxbot" : "github" },
+      `${repo}${path ? `/${path}` : ""}`,
+    );
     if (page.error) return { page, files };
     const problem = unfit(manifest!, page.code.map((p) => page.texts[p]).join("\n"), version, breaks(), repo);
-    if (problem) return { page: { ...page, error: fitSaid(problem, version), unfit: true, ...("needs" in problem ? { needsFxbot: problem.needs } : {}) }, files };
+    if (problem)
+      return {
+        page: { ...page, error: fitSaid(problem, version), unfit: true, ...("needs" in problem ? { needsFxbot: problem.needs } : {}) },
+        files,
+      };
     // An installed plugin's page says what an update changes.
     const installed = [...plugins.values()].find(({ record: r }) => "repo" in r.source && r.source.repo === repo && r.source.path === path);
     if (installed?.record.config.files) {
@@ -446,7 +549,12 @@ export async function createPlugins(options: {
 
   // A plugin's page from its files: what it is, what runs inside fxbot, and the rest it carries. `where` names it in
   // errors: its repository and folder, or its folder on this machine.
-  function pageOf(files: [string, string][], skipped: PackagePreview["skipped"], source: PackageSource, where: string): { page: PackagePreview; manifest?: Manifest } {
+  function pageOf(
+    files: [string, string][],
+    skipped: PackagePreview["skipped"],
+    source: PackageSource,
+    where: string,
+  ): { page: PackagePreview; manifest?: Manifest } {
     const page: PackagePreview = {
       hash: "",
       name: "",
@@ -466,7 +574,8 @@ export async function createPlugins(options: {
       ...(listedTier?.(source) ? { tier: listedTier(source) } : {}),
     };
     const byPath = new Map(files);
-    if (!byPath.has("plugin.json")) return { page: { ...page, error: `${where} has no plugin.json${"commit" in source ? ` at ${source.commit.slice(0, 7)}` : ""}.` } };
+    if (!byPath.has("plugin.json"))
+      return { page: { ...page, error: `${where} has no plugin.json${"commit" in source ? ` at ${source.commit.slice(0, 7)}` : ""}.` } };
     page.texts["plugin.json"] = byPath.get("plugin.json")!;
     let manifest: Manifest;
     try {
@@ -475,14 +584,28 @@ export async function createPlugins(options: {
       return { page: { ...page, error: said(error) } };
     }
     const owner = "repo" in source ? source.repo.split("/")[0] : "local";
-    Object.assign(page, { name: manifest.name, iconKey: `${owner}/${manifest.name}`, version: manifest.version, description: manifest.description, settings: manifest.settings });
-    page.needs = Object.keys(manifest.needs).map((name) => ({ name, added: Boolean(named(name)), ...(manifest.needs[name].optional === true ? { optional: true as const } : {}) }));
+    Object.assign(page, {
+      name: manifest.name,
+      iconKey: `${owner}/${manifest.name}`,
+      version: manifest.version,
+      description: manifest.description,
+      settings: manifest.settings,
+    });
+    page.needs = Object.keys(manifest.needs).map((name) => ({
+      name,
+      added: Boolean(named(name)),
+      ...(manifest.needs[name].optional === true ? { optional: true as const } : {}),
+    }));
     page.code = [manifest.server, manifest.page].filter((p): p is string => Boolean(p));
     const missing = [...page.code, manifest.css].filter((p) => p && !byPath.has(p));
     if (missing.length) return { page: { ...page, error: `plugin.json names ${missing.join(" and ")}, which ${where} doesn't have.` } };
     page.migrations = manifest.migrations ? files.map(([p]) => p).filter((p) => p.startsWith(`${manifest.migrations}/`) && p.endsWith(".sql")) : [];
     for (const p of [...page.code, ...(manifest.css ? [manifest.css] : []), ...page.migrations]) page.texts[p] = byPath.get(p)!;
-    page.skills = files.flatMap(([p, t]) => (/^skills\/[^/]+\/SKILL\.md$/.test(p) ? [((parsed) => ("error" in parsed ? `${p.split("/")[1]} (${parsed.error})` : parsed.name))(parseSkill(t))] : []));
+    page.skills = files.flatMap(([p, t]) =>
+      /^skills\/[^/]+\/SKILL\.md$/.test(p)
+        ? [((parsed) => ("error" in parsed ? `${p.split("/")[1]} (${parsed.error})` : parsed.name))(parseSkill(t))]
+        : [],
+    );
     page.servers = serversIn(byPath.get("mcp.json")).map(({ name, url }) => ({ name, ...(url ? { url } : {}), used: Boolean(url) }));
     if (page.files.reduce((n, f) => n + f.size, 0) > maxPlugin) return { page: { ...page, error: `It is over ${maxPlugin / 1000 / 1000} MB.` } };
     page.hash = sha(JSON.stringify(files));
@@ -534,8 +657,12 @@ export async function createPlugins(options: {
       if (!looked) continue;
       if (looked.page.error?.includes("has no plugin.json")) marks.set(id, { kind: "removed" });
       else if (looked.page.needsFxbot) marks.set(id, { kind: "needs", version: looked.page.needsFxbot });
-      else if (!looked.page.unfit && looked.page.hash && looked.page.hash !== approvedHash) marks.set(id, { kind: "update", version: head.slice(0, 7) });
-      else (marks.delete(id), same.set(id, head));
+      else if (!looked.page.unfit && looked.page.hash && looked.page.hash !== approvedHash)
+        marks.set(id, { kind: "update", version: head.slice(0, 7) });
+      else {
+        marks.delete(id);
+        same.set(id, head);
+      }
     }
   }
   const timer = setInterval(() => void check().catch(() => {}), hour);
@@ -594,7 +721,7 @@ export async function createPlugins(options: {
     for (const handler of plugin.loaded?.hooks.get("settings") ?? [])
       await within(() => handler({ settings: plugin.settings }), limit, "A settings hook").catch((error) => report(plugin, "A settings hook", error));
     return view(plugin);
-   }
+  }
 
   // The defaults, then what the owner set, kept in the same object, which the plugin holds.
   function settle(plugin: Package) {
@@ -614,10 +741,12 @@ export async function createPlugins(options: {
     const files = (await readdir(join(folder, dir))).filter((name) => name.endsWith(".sql")).sort();
     for (const name of files.filter((name) => !done.has(name))) {
       const text = await readFile(join(folder, dir, name), "utf8");
-      await sql.begin(async (tx) => {
-        await tx.unsafe(text);
-        await tx`insert into _migrations (name) values (${name})`;
-      }).catch((error: Error) => fail(400, `Migration ${name} failed: ${error.message}`));
+      await sql
+        .begin(async (tx) => {
+          await tx.unsafe(text);
+          await tx`insert into _migrations (name) values (${name})`;
+        })
+        .catch((error: Error) => fail(400, `Migration ${name} failed: ${error.message}`));
       write(plugin, `ran migration ${name}`);
     }
   }
@@ -625,7 +754,13 @@ export async function createPlugins(options: {
   // Imports the plugin's server code and runs its setup. One that throws, or takes over 10 seconds, stays added but off,
   // with its error on its row.
   const codeOf = async (record: PackageRecord) =>
-    (await Promise.all([record.config.server, record.config.page].filter((p): p is string => Boolean(p)).map((p) => readFile(resolve(folderOf(record), p), "utf8").catch(() => "")))).join("\n");
+    (
+      await Promise.all(
+        [record.config.server, record.config.page]
+          .filter((p): p is string => Boolean(p))
+          .map((p) => readFile(resolve(folderOf(record), p), "utf8").catch(() => "")),
+      )
+    ).join("\n");
 
   async function load(plugin: Package) {
     const { record } = plugin;
@@ -637,7 +772,8 @@ export async function createPlugins(options: {
     if (plugin.unsupported) return void (plugin.error = undefined);
     // It runs only while each plugin it needs, not optionally, runs, and starts again with them (stopWith, startWith).
     const stopped = requiredOf(record).filter((name) => named(name) && !named(name)!.loaded);
-    if (stopped.length) return write(plugin, (plugin.error = `It needs ${stopped.join(" and ")}, which ${stopped.length > 1 ? "aren't" : "isn't"} running.`));
+    if (stopped.length)
+      return write(plugin, (plugin.error = `It needs ${stopped.join(" and ")}, which ${stopped.length > 1 ? "aren't" : "isn't"} running.`));
     const loaded: Loaded = { hooks: new Map(), tools: [], routes: [], sockets: [], open: new Set(), controller: new AbortController() };
     const api: PluginApi = {
       name: record.name,
@@ -647,8 +783,14 @@ export async function createPlugins(options: {
       },
       tool(tool) {
         const name = `${record.name}_${tool?.name}`;
-        if (typeof tool?.name !== "string" || !/^[a-z0-9_]+$/.test(tool.name) || name.length > 64) throw new Error(`A tool's name must be lowercase letters, digits, and _, and ${record.name}_<name> at most 64 characters.`);
-        if (typeof tool.execute !== "function" || typeof tool.description !== "string" || typeof tool.idempotent !== "boolean" || typeof tool.inputSchema !== "object")
+        if (typeof tool?.name !== "string" || !/^[a-z0-9_]+$/.test(tool.name) || name.length > 64)
+          throw new Error(`A tool's name must be lowercase letters, digits, and _, and ${record.name}_<name> at most 64 characters.`);
+        if (
+          typeof tool.execute !== "function" ||
+          typeof tool.description !== "string" ||
+          typeof tool.idempotent !== "boolean" ||
+          typeof tool.inputSchema !== "object"
+        )
           throw new Error(`${name} needs a description, an inputSchema, idempotent, and execute.`);
         if (tool.offered !== undefined && typeof tool.offered !== "function") throw new Error(`${name}'s offered must be a function of the chat.`);
         if (loaded.tools.some((t) => t.name === tool.name)) throw new Error(`${name} is added already.`);
@@ -661,7 +803,8 @@ export async function createPlugins(options: {
         loaded.routes.push({ method: method.toUpperCase(), path, parts: path.split("/").filter(Boolean), handler });
       },
       socket(path, handler) {
-        if (typeof path !== "string" || !path.startsWith("/") || typeof handler !== "function") throw new Error("A socket needs a path that starts with / and a handler.");
+        if (typeof path !== "string" || !path.startsWith("/") || typeof handler !== "function")
+          throw new Error("A socket needs a path that starts with / and a handler.");
         loaded.sockets.push({ path, parts: path.split("/").filter(Boolean), handler });
       },
       sql: undefined as never,
@@ -690,8 +833,16 @@ export async function createPlugins(options: {
           const rows = list.map((skill): Row => {
             const problem = skillProblem(skill?.name, skill?.description);
             if (problem) refuse(problem);
-            if (typeof skill.instructions !== "string" || Buffer.byteLength(skill.instructions) > 64 * 1024) refuse("A skill's instructions must be text, up to 64 KiB.");
-            return { pluginId: record.id, name: skill.name, description: skill.description.trim(), instructions: skill.instructions, resources: [], manual: false };
+            if (typeof skill.instructions !== "string" || Buffer.byteLength(skill.instructions) > 64 * 1024)
+              refuse("A skill's instructions must be text, up to 64 KiB.");
+            return {
+              pluginId: record.id,
+              name: skill.name,
+              description: skill.description.trim(),
+              instructions: skill.instructions,
+              resources: [],
+              manual: false,
+            };
           });
           if (new Set(rows.map((row) => row.name)).size !== rows.length) refuse("Each skill needs a name of its own.");
           const had = anyGiven();
@@ -710,8 +861,10 @@ export async function createPlugins(options: {
           return typeof name === "string" && Object.hasOwn(plugin.own, name) ? plugin.own[name] : null;
         },
         async set(name, value) {
-          if (typeof name !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(name)) throw new Error("A secret's name is up to 64 letters, digits, ., _, or -.");
-          if (value !== null && (typeof value !== "string" || value.length > 64 * 1024)) throw new Error("A secret is text, up to 64 KiB, or null to remove it.");
+          if (typeof name !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(name))
+            throw new Error("A secret's name is up to 64 letters, digits, ., _, or -.");
+          if (value !== null && (typeof value !== "string" || value.length > 64 * 1024))
+            throw new Error("A secret is text, up to 64 KiB, or null to remove it.");
           const own = { ...plugin.own };
           if (value === null) delete own[name];
           else own[name] = value;
@@ -720,7 +873,11 @@ export async function createPlugins(options: {
         },
       },
       localUrl: host.localUrl,
-      providers: { list: host.providers.list, fetch: (id, url, init) => host.providers.fetch(id, url, init, record.name), socket: host.providers.socket },
+      providers: {
+        list: host.providers.list,
+        fetch: (id, url, init) => host.providers.fetch(id, url, init, record.name),
+        socket: host.providers.socket,
+      },
       chats: {
         newSession: (bot, options) => host.chats.newSession(record.name, bot, options),
         share: (session, on) => host.chats.share(record.name, session, on),
@@ -734,14 +891,21 @@ export async function createPlugins(options: {
       },
       log: (...parts) => write(plugin, parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
       emit(type, data = {}) {
-        if (typeof type !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(type)) throw new Error("An event's type is up to 64 letters, digits, ., _, or -.");
+        if (typeof type !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(type))
+          throw new Error("An event's type is up to 64 letters, digits, ., _, or -.");
         if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("An event's data is an object.");
         // Checked whether or not a plugin listens, so an emit that would fail fails from the start.
         const json = JSON.stringify(data);
         if (Buffer.byteLength(json) > 16 * 1024) throw new Error("An event's data is up to 16 KiB of JSON.");
         if (!options.events?.listening()) return;
         const { bot, session } = data as { bot?: unknown; session?: unknown };
-        options.events.emit({ source: `plugin.${record.name}`, type, bot: typeof bot === "string" ? bot : null, session: typeof session === "string" ? session : null, data: JSON.parse(json) });
+        options.events.emit({
+          source: `plugin.${record.name}`,
+          type,
+          bot: typeof bot === "string" ? bot : null,
+          session: typeof session === "string" ? session : null,
+          data: JSON.parse(json),
+        });
       },
       signal: loaded.controller.signal,
     };
@@ -751,7 +915,7 @@ export async function createPlugins(options: {
       const missing = requiredOf(record).filter((name) => !named(name));
       if (missing.length) throw new Error(`It needs ${missing.join(" and ")}. Add ${missing.length > 1 ? "them" : "it"} first.`);
       // Its own Postgres: two connections at most, in its schema.
-      loaded.sql = api.sql = postgres(databaseUrl, { max: 2, onnotice: () => {}, connection: { search_path: schemaOf(record.name) } });
+      loaded.sql = api.sql = postgres(databaseUrl, { infer: true, max: 2, onnotice: () => {}, connection: { search_path: schemaOf(record.name) } });
       await migrate(plugin, loaded.sql, folderOf(record));
       settle(plugin);
       plugin.skills = await skillsIn(plugin, folderOf(record));
@@ -767,7 +931,11 @@ export async function createPlugins(options: {
       plugin.error = undefined;
       // The providers it brings show on the Add provider page while it's loaded.
       const left = host.providers.bring(record.name, record.config.providers ?? []);
-      if (left.length) write(plugin, `Its providers ${left.join(", ")} were left out: each must be a catalog entry fxbot can run, with models "none", and an id no other provider has.`);
+      if (left.length)
+        write(
+          plugin,
+          `Its providers ${left.join(", ")} were left out: each must be a catalog entry fxbot can run, with models "none", and an id no other provider has.`,
+        );
       write(plugin, `loaded ${record.config.version}`);
     } catch (error) {
       loaded.controller.abort();
@@ -815,14 +983,18 @@ export async function createPlugins(options: {
   // the first such answer counts, and the other hooks still run. A tool hook may answer a wait, which runs after them
   // all. A handler that throws or runs late is logged and skipped, except before a tool call, where it blocks, so a
   // broken guard never lets a call through.
-  async function run<E extends keyof HookEvents>(event: E, payload: HookEvents[E] & { bot: string }): Promise<{ handled?: true; block?: string; startOver?: { ask: string }; waits?: (Wait | AfterWait)[] } | undefined> {
+  async function run<E extends keyof HookEvents>(
+    event: E,
+    payload: HookEvents[E] & { bot: string },
+  ): Promise<{ handled?: true; block?: string; startOver?: { ask: string }; waits?: (Wait | AfterWait)[] } | undefined> {
     let startOver: { ask: string } | undefined;
     const waits: (Wait | AfterWait)[] = [];
     for (const plugin of plugins.values()) {
       if (!applies(plugin, payload.bot)) continue;
       for (const handler of plugin.loaded!.hooks.get(event) ?? []) {
         try {
-          const answer = (await within(() => handler(payload), limit, `A ${event} hook`)) as { handled?: unknown; block?: unknown; startOver?: { ask?: unknown }; wait?: unknown } | undefined;
+          const answer = (await within(() => handler(payload), limit, `A ${event} hook`)) as
+            { handled?: unknown; block?: unknown; startOver?: { ask?: unknown }; wait?: unknown } | undefined;
           if (event === "message" && answer?.handled === true) return { handled: true };
           if (event === "tool.before" && typeof answer?.block === "string") return { block: answer.block };
           if ((event === "tool.before" || event === "tool.after") && typeof answer?.wait === "function") waits.push(answer.wait as Wait | AfterWait);
@@ -844,13 +1016,15 @@ export async function createPlugins(options: {
   function observe<E extends "turn.start" | "turn.end">(event: E, payload: HookEvents[E]) {
     for (const plugin of plugins.values())
       if (applies(plugin, payload.bot))
-        for (const handler of plugin.loaded!.hooks.get(event) ?? []) void within(() => handler(payload), 60_000, `A ${event} hook`).catch((error) => report(plugin, `A ${event} hook`, error));
+        for (const handler of plugin.loaded!.hooks.get(event) ?? [])
+          void within(() => handler(payload), 60_000, `A ${event} hook`).catch((error) => report(plugin, `A ${event} hook`, error));
   }
 
   // An item has no one bot, so every running plugin hears that it went.
   function libraryRemoved(id: string) {
     for (const plugin of plugins.values())
-      for (const handler of plugin.loaded?.hooks.get("library.removed") ?? []) void within(() => handler({ id }), 60_000, "A library.removed hook").catch((error) => report(plugin, "A library.removed hook", error));
+      for (const handler of plugin.loaded?.hooks.get("library.removed") ?? [])
+        void within(() => handler({ id }), 60_000, "A library.removed hook").catch((error) => report(plugin, "A library.removed hook", error));
   }
 
   // Every tool, core and plugin alike, passes through the tool hooks. With none, it runs as it is.
@@ -862,12 +1036,24 @@ export async function createPlugins(options: {
       async execute(input, context) {
         if (!hooked("tool.before") && !hooked("tool.after")) return execute(input, context);
         const { bot = "", messageId = "", label = null } = (context.context ?? {}) as { bot?: string; messageId?: string; label?: string | null };
-        const call = { bot, session: context.sessionId, label, messageId, callId: context.executionId, tool: tool.name, description: tool.description ?? "", input, safe };
+        const call = {
+          bot,
+          session: context.sessionId,
+          label,
+          messageId,
+          callId: context.executionId,
+          tool: tool.name,
+          description: tool.description ?? "",
+          input,
+          safe,
+        };
         const answer = await run("tool.before", call);
         if (answer?.block) throw new Error(answer.block);
         // A wait outlasts a hook's time, for a person or a model, and ends with the call.
         const held = <T>(waiting: Promise<T>) => {
-          const stopped = new Promise<never>((_, fail) => context.signal.addEventListener("abort", () => fail(new Error("The turn was stopped.")), { once: true }));
+          const stopped = new Promise<never>((_, fail) =>
+            context.signal.addEventListener("abort", () => fail(new Error("The turn was stopped.")), { once: true }),
+          );
           options.hold(bot, 1);
           return Promise.race([waiting, stopped]).finally(() => options.hold(bot, -1));
         };
@@ -896,24 +1082,31 @@ export async function createPlugins(options: {
   // A plugin's tools, as bots see them: `<plugin>_<name>`, refusing a bot the plugin isn't on for, and a chat the tool
   // isn't offered in, should the model call it anyway.
   function toolsOf(plugin: Package): FxAgentTool[] {
-    return (plugin.loaded?.tools ?? []).map((tool) => wrap({
-      name: `${plugin.record.name}_${tool.name}`,
-      description: tool.description,
-      inputSchema: tool.inputSchema as FxAgentHostTool["inputSchema"],
-      idempotent: tool.idempotent,
-      async execute(input, context) {
-        const { bot, messageId = "", label = null } = (context.context ?? {}) as { bot?: string; messageId?: string; label?: string | null };
-        if (!bot || !applies(plugin, bot)) throw new Error(`${plugin.record.name} is off for this bot.`);
-        const where = tool.offered ? await options.chatOf(context.sessionId) : undefined;
-        if (where && !offers(tool, where.chat, { id: bot, private: where.private })) throw new Error(`${plugin.record.name}_${tool.name} isn't offered in this chat.`);
-        return tool.execute(input, { bot, session: context.sessionId, label, messageId, signal: context.signal });
-      },
-    }, tool.safe === true));
+    return (plugin.loaded?.tools ?? []).map((tool) =>
+      wrap(
+        {
+          name: `${plugin.record.name}_${tool.name}`,
+          description: tool.description,
+          inputSchema: tool.inputSchema as FxAgentHostTool["inputSchema"],
+          idempotent: tool.idempotent,
+          async execute(input, context) {
+            const { bot, messageId = "", label = null } = (context.context ?? {}) as { bot?: string; messageId?: string; label?: string | null };
+            if (!bot || !applies(plugin, bot)) throw new Error(`${plugin.record.name} is off for this bot.`);
+            const where = tool.offered ? await options.chatOf(context.sessionId) : undefined;
+            if (where && !offers(tool, where.chat, { id: bot, private: where.private }))
+              throw new Error(`${plugin.record.name}_${tool.name} isn't offered in this chat.`);
+            return tool.execute(input, { bot, session: context.sessionId, label, messageId, signal: context.signal });
+          },
+        },
+        tool.safe === true,
+      ),
+    );
   }
 
   // Who made a plugin, for its icon: its repository's owner, or for a checkout's folder, the owner of fxbot's list entry
   // with its name, so it looks as released.
-  const iconKeyOf = (record: PackageRecord) => `${"repo" in record.source ? record.source.repo.split("/")[0] : (listedOwner(record.name) ?? "local")}/${record.name}`;
+  const iconKeyOf = (record: PackageRecord) =>
+    `${"repo" in record.source ? record.source.repo.split("/")[0] : (listedOwner(record.name) ?? "local")}/${record.name}`;
 
   function view(plugin: Package): PackagePlugin {
     const { record, loaded } = plugin;
@@ -968,7 +1161,9 @@ export async function createPlugins(options: {
     async level(name: string) {
       const plugin = named(name);
       if (!plugin?.loaded) return undefined;
-      const [row] = plugin.record.config.migrations ? await plugin.loaded.sql!<{ name: string | null }[]>`select max(name) as name from _migrations` : [];
+      const [row] = plugin.record.config.migrations
+        ? await plugin.loaded.sql!<{ name: string | null }[]>`select max(name) as name from _migrations`
+        : [];
       return { version: plugin.record.config.version, migration: row?.name ?? null };
     },
     // Each running plugin's parts for a bot that's moving, by name, from its bot.export hooks. Each runs once, whether
@@ -979,7 +1174,10 @@ export async function createPlugins(options: {
         const handlers = plugin.loaded?.hooks.get("bot.export") ?? [];
         if (!handlers.length) continue;
         const event: HookEvents["bot.export"] = { bot, parts: {} };
-        for (const handler of handlers) await within(() => handler(event), moveLimit, "A bot.export hook").catch((error) => fail(409, `${plugin.record.name} couldn't add its part: ${said(error)}`));
+        for (const handler of handlers)
+          await within(() => handler(event), moveLimit, "A bot.export hook").catch((error) =>
+            fail(409, `${plugin.record.name} couldn't add its part: ${said(error)}`),
+          );
         // A plugin with nothing for the bot isn't in the file, so the other fxbot needn't have it.
         if (Object.keys(event.parts).length) out.push({ name: plugin.record.name, parts: event.parts });
       }
@@ -989,7 +1187,9 @@ export async function createPlugins(options: {
     async imported(name: string, event: HookEvents["bot.import"]) {
       const plugin = named(name);
       for (const handler of plugin?.loaded?.hooks.get("bot.import") ?? [])
-        await within(() => handler(event), moveLimit, "A bot.import hook").catch((error) => fail(409, `${name} couldn't take its part: ${said(error)}`));
+        await within(() => handler(event), moveLimit, "A bot.import hook").catch((error) =>
+          fail(409, `${name} couldn't take its part: ${said(error)}`),
+        );
     },
     // Loads every plugin that's on, each after the ones it needs, and otherwise in the order they were added. A local
     // plugin being written may point at servers on this machine.
@@ -1020,21 +1220,28 @@ export async function createPlugins(options: {
         if (!loaded || !record.enabled || (!page && !css)) continue;
         const stamp = async (file: string) =>
           "commit" in record.source ? record.source.commit.slice(0, 12) : String(Math.floor((await stat(resolve(folderOf(record), file))).mtimeMs));
-        const url = async (file?: string) => (file ? { [file === page ? "page" : "css"]: `/api/plugins/${record.name}/files/${file}?v=${await stamp(file)}` } : {});
+        const url = async (file?: string) =>
+          file ? { [file === page ? "page" : "css"]: `/api/plugins/${record.name}/files/${file}?v=${await stamp(file)}` } : {};
         pages.push({ name: record.name, iconKey: iconKeyOf(record), version, ...(await url(page)), ...(await url(css)) });
       }
       return pages;
     },
     // A running plugin's page code or CSS, and nothing else of its files.
     async file(name: string, path: string) {
-      const plugin = [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
+      const plugin =
+        [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
       const { page, css } = plugin.record.config;
       if (path !== page && path !== css) fail(404, "not found");
-      return { type: path === page ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", data: await readFile(resolve(folderOf(plugin.record), path)), pinned: "commit" in plugin.record.source };
+      return {
+        type: path === page ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8",
+        data: await readFile(resolve(folderOf(plugin.record), path)),
+        pinned: "commit" in plugin.record.source,
+      };
     },
     // A request to `/api/plugins/<name>/<path>`, answered by the plugin's route for it.
     async handle(name: string, request: Request, path: string): Promise<Response> {
-      const plugin = [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
+      const plugin =
+        [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
       const segments = path.split("/").filter(Boolean);
       for (const route of plugin.loaded!.routes) {
         if (route.method !== request.method && !(route.method === "GET" && request.method === "HEAD")) continue;
@@ -1054,7 +1261,8 @@ export async function createPlugins(options: {
     // The plugin's socket for `/api/plugins/<name>/<path>`: a function that hands it an open WebSocket, or a 404 before
     // anything is upgraded. A handler that throws closes the socket, and the error goes in the plugin's log.
     socket(name: string, path: string) {
-      const plugin = [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
+      const plugin =
+        [...plugins.values()].find((p) => p.record.name === name && p.loaded && p.record.enabled) ?? fail(404, `No plugin named ${name} is running.`);
       const segments = path.split("/").filter(Boolean);
       for (const target of plugin.loaded!.sockets) {
         const params = match(target.parts, segments);
@@ -1080,11 +1288,14 @@ export async function createPlugins(options: {
     wrap,
     tools: () => [...plugins.values()].flatMap(toolsOf),
     // The tools of the plugins that are off for a bot, which its model isn't sent.
-    offFor: (bot: string) => [...plugins.values()].filter((p) => p.loaded && !applies(p, bot)).flatMap((p) => p.loaded!.tools.map((t) => `${p.record.name}_${t.name}`)),
+    offFor: (bot: string) =>
+      [...plugins.values()].filter((p) => p.loaded && !applies(p, bot)).flatMap((p) => p.loaded!.tools.map((t) => `${p.record.name}_${t.name}`)),
     // The tools that aren't offered in a chat for its bot: "own", a bot's own, or the name of the plugin that started it.
     // One whose answer fails is offered.
     notIn: (chat: string, bot: { id: string; private: boolean }) =>
-      [...plugins.values()].filter((p) => p.loaded).flatMap((p) => p.loaded!.tools.filter((t) => t.offered && !offers(t, chat, bot)).map((t) => `${p.record.name}_${t.name}`)),
+      [...plugins.values()]
+        .filter((p) => p.loaded)
+        .flatMap((p) => p.loaded!.tools.filter((t) => t.offered && !offers(t, chat, bot)).map((t) => `${p.record.name}_${t.name}`)),
     list: () => [...plugins.values()].map(view),
     log: (id: string) => get(id).log,
     async change(id: string, input: { enabled?: unknown; bots?: unknown }) {
@@ -1094,7 +1305,8 @@ export async function createPlugins(options: {
       const enabled = input.enabled as boolean | undefined;
       const fields = { ...(enabled === undefined ? {} : { enabled }), ...(input.bots ? { bots: input.bots as "all" | "each" } : {}) };
       await save(plugin, fields);
-      for (const server of plugin.record.config.servers ?? []) await host.changeServer(server, fields).catch((error) => report(plugin, "Changing its MCP server", error));
+      for (const server of plugin.record.config.servers ?? [])
+        await host.changeServer(server, fields).catch((error) => report(plugin, "Changing its MCP server", error));
       if (enabled === false) await unload(plugin).then(() => stopWith(plugin.record.name));
       if (enabled === true && !plugin.loaded) await load(plugin).then(() => plugin.loaded && startWith(plugin.record.name));
       onChange();
@@ -1104,14 +1316,21 @@ export async function createPlugins(options: {
       const plugin = get(pluginId);
       if (typeof enabled !== "boolean") fail(400, "enabled must be true or false");
       await switches.set(profileId, pluginId, plugin.record.bots, enabled as boolean);
-      for (const server of plugin.record.config.servers ?? []) await host.serverForBot(profileId, server, enabled as boolean).catch((error) => report(plugin, "Choosing bots for its MCP server", error));
+      for (const server of plugin.record.config.servers ?? [])
+        await host.serverForBot(profileId, server, enabled as boolean).catch((error) => report(plugin, "Choosing bots for its MCP server", error));
       return view(plugin);
     },
     // Its cleanup runs, then its schema, its sessions, its settings, its switches, its servers, and its files go.
     async remove(id: string) {
       const plugin = get(id);
-      const needing = dependentsOf(plugin.record.name).filter((d) => d.needs.optional !== true).map((d) => d.name);
-      if (needing.length) fail(409, `${needing.join(" and ")} ${needing.length > 1 ? "need" : "needs"} ${plugin.record.name}. Remove ${needing.length > 1 ? "them" : "it"} first.`);
+      const needing = dependentsOf(plugin.record.name)
+        .filter((d) => d.needs.optional !== true)
+        .map((d) => d.name);
+      if (needing.length)
+        fail(
+          409,
+          `${needing.join(" and ")} ${needing.length > 1 ? "need" : "needs"} ${plugin.record.name}. Remove ${needing.length > 1 ? "them" : "it"} first.`,
+        );
       await unload(plugin);
       plugins.delete(id);
       switches.forget(id);
@@ -1132,7 +1351,9 @@ export async function createPlugins(options: {
     carried: (): CarriedSkill[] =>
       [...plugins.values()].flatMap((plugin) => [
         ...plugin.skills.map((row) => ({ id: `${plugin.record.name}/${row.name}`, row, applies: (bot: string) => applies(plugin, bot) })),
-        ...[...plugin.given].flatMap(([bot, rows]) => rows.map((row) => ({ id: `${plugin.record.name}/${row.name}`, row, applies: (b: string) => b === bot && applies(plugin, b) }))),
+        ...[...plugin.given].flatMap(([bot, rows]) =>
+          rows.map((row) => ({ id: `${plugin.record.name}/${row.name}`, row, applies: (b: string) => b === bot && applies(plugin, b) })),
+        ),
       ]),
 
     preview: async (ref: RepoRef) => (await look(ref)).page,
@@ -1140,7 +1361,12 @@ export async function createPlugins(options: {
     async contents(id: string) {
       const { record } = get(id);
       const { files, skipped } = await folderFiles(folderOf(record)).catch((error: Error) => fail(404, `Its files can't be read: ${error.message}`));
-      const { page } = pageOf(files, skipped, record.source, "repo" in record.source ? `${record.source.repo}${record.source.path ? `/${record.source.path}` : ""}` : record.source.local);
+      const { page } = pageOf(
+        files,
+        skipped,
+        record.source,
+        "repo" in record.source ? `${record.source.repo}${record.source.path ? `/${record.source.path}` : ""}` : record.source.local,
+      );
       return { ...page, iconKey: iconKeyOf(record) };
     },
     // Writes the files the page showed, makes its schema, adds its remote servers, and loads it.
@@ -1179,13 +1405,21 @@ export async function createPlugins(options: {
       const plugin = get(id);
       const before = plugin.record;
       if (!("repo" in before.source)) return fail(400, "A local plugin runs from its folder. Restart fxbot to load it again.");
-      const { page, files, manifest } = await look({ repo: `${before.source.repo}${before.source.path ? `/${before.source.path}` : ""}`, from: before.source.from });
+      const { page, files, manifest } = await look({
+        repo: `${before.source.repo}${before.source.path ? `/${before.source.path}` : ""}`,
+        from: before.source.from,
+      });
       if (page.error || !manifest) return fail(400, page.error ?? "This version can't be added.");
       if (page.hash !== hash) fail(409, "The plugin changed since its page was shown. Look at it again.");
       if (manifest.name !== before.name) fail(400, `This version is named ${manifest.name}. Remove ${before.name} and add it instead.`);
       const missing = page.needs.filter((need) => !need.optional && !named(need.name)).map((need) => need.name);
       if (missing.length) fail(400, `This version needs ${missing.join(" and ")}. Add ${missing.length > 1 ? "them" : "it"} first.`);
-      const next: PackageRecord = { ...before, source: page.source, config: { ...manifest, files: page.files, servers: before.config.servers }, approvedHash: page.hash };
+      const next: PackageRecord = {
+        ...before,
+        source: page.source,
+        config: { ...manifest, files: page.files, servers: before.config.servers },
+        approvedHash: page.hash,
+      };
       if (folderOf(next) !== folderOf(before)) await writeFiles(folderOf(next), files);
       await unload(plugin);
       plugin.record = next;
@@ -1195,7 +1429,10 @@ export async function createPlugins(options: {
         plugin.record = before;
         await load(plugin);
         if (folderOf(next) !== folderOf(before)) await rm(folderOf(next), { recursive: true, force: true });
-        return fail(400, `${("commit" in page.source ? page.source.commit : "").slice(0, 7)} didn't load, so ${before.name} stays at ${before.source.commit.slice(0, 7)}: ${error}`);
+        return fail(
+          400,
+          `${("commit" in page.source ? page.source.commit : "").slice(0, 7)} didn't load, so ${before.name} stays at ${before.source.commit.slice(0, 7)}: ${error}`,
+        );
       }
       await store.plugins.update(id, { source: next.source, config: next.config, approvedHash: next.approvedHash });
       if (folderOf(next) !== folderOf(before)) await rm(folderOf(before), { recursive: true, force: true });
@@ -1209,7 +1446,12 @@ export async function createPlugins(options: {
     async recheck() {
       for (const plugin of plugins.values()) {
         const { record } = plugin;
-        if (!record.enabled || !("repo" in record.source) || Boolean(unfit(record.config, await codeOf(record), version, breaks(), repoOf(record))) === Boolean(plugin.unsupported)) continue;
+        if (
+          !record.enabled ||
+          !("repo" in record.source) ||
+          Boolean(unfit(record.config, await codeOf(record), version, breaks(), repoOf(record))) === Boolean(plugin.unsupported)
+        )
+          continue;
         await unload(plugin);
         await load(plugin);
         onChange();
@@ -1218,7 +1460,9 @@ export async function createPlugins(options: {
     // The plugins running now that wouldn't on a version of fxbot, for Settings to say before an update.
     async wontRun(next: string) {
       const running = [...plugins.values()].filter(({ record, loaded }) => loaded && "repo" in record.source);
-      const stops = await Promise.all(running.map(async ({ record }) => Boolean(unfit(record.config, await codeOf(record), next, breaks(), repoOf(record)))));
+      const stops = await Promise.all(
+        running.map(async ({ record }) => Boolean(unfit(record.config, await codeOf(record), next, breaks(), repoOf(record)))),
+      );
       return running.filter((_, i) => stops[i]).map(({ record }) => record.name);
     },
 
